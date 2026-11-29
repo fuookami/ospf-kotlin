@@ -17,6 +17,7 @@
 | `ospf-kotlin-framework-plugin-persistence-h2` | H2 数据源初始化和 Ktorm / MyBatis-Plus / JdbcClient 管理 |
 | `ospf-kotlin-framework-plugin-persistence-jdbcclient` | Spring JdbcClient 表达式仓储和关系型 SQL 翻译 |
 | `ospf-kotlin-framework-plugin-persistence-sqlite` | SQLite 数据源初始化和 Ktorm / MyBatis-Plus / JdbcClient 管理 |
+| `ospf-kotlin-framework-plugin-persistence-duckdb` | DuckDB 数据源初始化和 Ktorm / MyBatis-Plus / JdbcClient 管理 |
 | `ospf-kotlin-framework-plugin-persistence-redis` | Redis 哨兵客户端管理，支持结构化数据和序列化扩展 |
 | `ospf-kotlin-framework-plugin-persistence-expression-ksp` | KSP 编译期处理器，根据 `@PredicateEntity` 注解生成 `PredicateSchema` |
 
@@ -30,10 +31,11 @@
 | MySQL | `MySQL.initKtorm` / `MySQL.getKtormBackend` | `MySQL.initMybatis` / `MySQL.getMybatisBackend` | `MySQL.initJdbcClient` / `MySQL.getJdbcClient` |
 | PostgreSQL | `PostgreSQL.initKtorm` / `PostgreSQL.getKtormBackend` | `PostgreSQL.initMybatis` / `PostgreSQL.getMybatisBackend` | `PostgreSQL.initJdbcClient` / `PostgreSQL.getJdbcClient` |
 | H2 | `H2.initKtorm` / `H2.getKtormBackend` | `H2.initMybatis` / `H2.getMybatisBackend` | `H2.initJdbcClient` / `H2.getJdbcClient` |
+| DuckDB | `DuckDB.initKtorm` / `DuckDB.getKtormBackend` | `DuckDB.initMybatis` / `DuckDB.getMybatisBackend` | `DuckDB.initJdbcClient` / `DuckDB.getJdbcClient` |
 
 Ktorm backend 将 `Database` 与对应的 `RelationalQueryDialect` 组合；使用关系查询编译器时应传入该 backend，明确数据库的分页和 SQL 能力。MyBatis backend 管理 `SqlSessionFactory`；`openSession` 和 `mapper` 返回 `Ret`，而 `commit`、`rollback` 和 session `close` 返回 `Try`。每个短生命周期 session scope 使用完后都应关闭；backend 不负责关闭数据库插件提供的数据源。仍支持使用外部配置的 `BaseMapper` 构造 `MybatisRepository`。JdbcClient backend 将 Spring `JdbcClient` 与 `JdbcClientDialect` 配对，由方言处理标识符引用、分页和空值排序。
 
-连接池由数据库插件统一管理。调用对应插件的 `close(key): Try` 时必须传入该插件的 `*ClientKey` 类型；关闭共享连接池后，通过该 key 创建的 Ktorm、MyBatis 和 JdbcClient backend 也会失效。当前没有按名称关闭的重载。直接传入的 `Database`、`BaseMapper`、`JdbcClient` 或 `DataSource` 仍由调用方管理。为保持兼容，原有可空返回的 `Sqlite.init` 和 `MySQL.init` Ktorm 入口继续保留；统一的 `initKtorm` 工厂返回 `Ret`。
+连接池由数据库插件统一管理。调用对应插件的 `close(key): Try` 时必须传入该插件的 `*ClientKey` 类型；关闭共享连接池后，通过该 key 创建的 Ktorm、MyBatis 和 JdbcClient backend 也会失效。当前没有按名称关闭的重载。直接传入的 `Database`、`BaseMapper`、`JdbcClient` 或 `DataSource` 仍由调用方管理。为保持兼容，原有可空返回的 `Sqlite.init`、`MySQL.init` 和 `DuckDB.init` Ktorm 入口继续保留；统一的 `initKtorm` 工厂返回 `Ret`。
 
 MyBatis 使用选定的 `MybatisDialect` 控制数据库专用 SQL。数据库工厂会选择匹配的方言；通过外部 `BaseMapper` 直接构造仓储时也应指定方言。portable 方言遇到不支持的 SQL 表达式时返回 `Failed`。
 
@@ -99,7 +101,7 @@ JdbcClient 使用绑定参数 `?`，并由数据库插件提供 `JdbcClientDiale
 
 ## 数据库集成测试
 
-仓储集成测试会在全部十二种数据库与适配器组合上执行 CRUD。SQLite 测试使用隔离的临时文件，H2 测试使用隔离的内存数据库，无需外部数据库服务。MySQL 和 PostgreSQL 测试会创建唯一命名的临时数据库，并在结束时删除。未设置 `OSPF_TEST_MYSQL_HOST` 或 `OSPF_TEST_POSTGRESQL_HOST` 时，对应真实数据库测试会跳过；端口、凭据、服务端版本要求和命令见数据库模块 README：[MySQL 测试配置](ospf-kotlin-framework-plugin-persistence-mysql/README_ch.md)、[PostgreSQL 测试配置](ospf-kotlin-framework-plugin-persistence-postgresql/README_ch.md)。
+仓储集成测试会在全部十五种数据库与适配器组合上执行 CRUD。SQLite、H2 和 DuckDB 测试使用隔离的临时文件或内存数据库，无需外部数据库服务。MySQL 和 PostgreSQL 测试会创建唯一命名的临时数据库，并在结束时删除。未设置 `OSPF_TEST_MYSQL_HOST` 或 `OSPF_TEST_POSTGRESQL_HOST` 时，对应真实数据库测试会跳过；端口、凭据、服务端版本要求和命令见数据库模块 README：[MySQL 测试配置](ospf-kotlin-framework-plugin-persistence-mysql/README_ch.md)、[PostgreSQL 测试配置](ospf-kotlin-framework-plugin-persistence-postgresql/README_ch.md)。
 
 ## PO/DTO 物理量所有权示例
 

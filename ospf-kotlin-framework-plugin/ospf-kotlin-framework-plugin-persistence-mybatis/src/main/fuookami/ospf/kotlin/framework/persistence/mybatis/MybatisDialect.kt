@@ -160,6 +160,15 @@ interface MybatisDialect {
             lengthFunction = "CHAR_LENGTH"
         )
 
+        /** DuckDB 方言 / DuckDB dialect */
+        val DuckDB: MybatisDialect = StandardMybatisDialect(
+            name = "DuckDB",
+            quoteCharacter = '"',
+            nullsOrderSupport = NullsOrderSupport.Always,
+            offsetOnlyClause = { offset -> "OFFSET $offset" },
+            lengthFunction = "LENGTH"
+        )
+
         /**
          * 数据库未知时供旧仓储构造入口使用的兼容方言。
          * Compatibility dialect for the legacy repository constructor when the database is unknown.

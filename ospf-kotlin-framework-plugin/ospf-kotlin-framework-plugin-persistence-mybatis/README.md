@@ -65,7 +65,7 @@ an unsupported node. `ClientFilter` returns a structured failure.
 
 The legacy `MybatisRepository(mapper, resolver, ...)` constructor remains available for externally managed mappers.
 Pass a dialect as its final argument when the database is known. `MybatisDialect.SQLite`, `.MySQL`, `.PostgreSQL`,
-and `.H2` provide the matching pagination and NULL ordering rules. The `Portable` default keeps common queries
+`.H2`, and `.DuckDB` provide the matching pagination and NULL ordering rules. The `Portable` default keeps common queries
 working for legacy callers; offset-only pagination and `LENGTH` return a structured failure until a concrete dialect
 is supplied.
 
@@ -90,7 +90,7 @@ session.close().valueOrFail()
 Sessions default to `autoCommit = false`; call `commit()` or `rollback()` explicitly and handle the returned `Try`.
 Calls to `mapper()`, `commit()`, or `rollback()` after close return a structured failure.
 
-The built-in dialects use `CHAR_LENGTH` for MySQL, PostgreSQL, and H2, and `LENGTH` for SQLite. The portable dialect
+The built-in dialects use `CHAR_LENGTH` for MySQL, PostgreSQL, and H2, and `LENGTH` for SQLite and DuckDB. The portable dialect
 does not guess this semantic difference. Unknown functions, wrong arity, invalid identifiers, and unsupported
 pagination return structured failures before mapper execution.
 

@@ -27,6 +27,7 @@ class MybatisDialectTest {
         )
         assertEquals("OFFSET 7 ROWS", (MybatisDialect.PostgreSQL.pagination(null, 7) as Ok).value.sql)
         assertEquals("OFFSET 7 ROWS", (MybatisDialect.H2.pagination(null, 7) as Ok).value.sql)
+        assertEquals("OFFSET 7", (MybatisDialect.DuckDB.pagination(null, 7) as Ok).value.sql)
         assertTrue(MybatisDialect.Portable.pagination(null, 7) is Failed)
     }
 
@@ -43,12 +44,18 @@ class MybatisDialectTest {
             direction = SortDirection.Desc,
             nulls = NullsOrder.NullsLast
         )
+        val duckdb = MybatisDialect.DuckDB.orderBy(
+            column = "display_name",
+            direction = SortDirection.Desc,
+            nulls = NullsOrder.NullsLast
+        )
 
         assertEquals(
             "CASE WHEN `display_name` IS NULL THEN 1 ELSE 0 END ASC, `display_name` DESC",
             (sqlite as Ok).value.sql
         )
         assertEquals("\"display_name\" DESC NULLS LAST", (postgres as Ok).value.sql)
+        assertEquals("\"display_name\" DESC NULLS LAST", (duckdb as Ok).value.sql)
     }
 
     @Test
@@ -71,6 +78,10 @@ class MybatisDialectTest {
         assertEquals(
             "CHAR_LENGTH({0})",
             MybatisDialect.H2.scalarFunction("length", listOf(argument))?.sql
+        )
+        assertEquals(
+            "LENGTH({0})",
+            MybatisDialect.DuckDB.scalarFunction("length", listOf(argument))?.sql
         )
         assertNull(MybatisDialect.Portable.scalarFunction("length", listOf(argument)))
         assertNull(MybatisDialect.SQLite.scalarFunction("abs", emptyList()))

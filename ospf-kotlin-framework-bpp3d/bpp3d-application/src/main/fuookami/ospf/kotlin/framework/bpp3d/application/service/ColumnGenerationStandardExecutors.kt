@@ -58,7 +58,11 @@ data class ColumnGenerationStandardExecutorConfig(
     val enableFinalBinCapacityConstraint: Boolean = true,
     val enableShadowPriceAwareRequestScore: Boolean = true,
     val integralityTolerance: FltX = FltX(1e-6),
-    val depthBoundaryLayerOrientationPolicy: DepthBoundaryLayerOrientationPolicy? = null
+    val depthBoundaryLayerOrientationPolicy: DepthBoundaryLayerOrientationPolicy? = null,
+    // 终局 MILP 无 incumbent 时是否输出需求条目与列池诊断（默认关闭，不影响求解行为）
+    // Whether to dump demand entries and the column pool when the final MILP has no incumbent
+    // (disabled by default; does not affect solving behaviour)
+    val enableFinalInfeasibleDiagnosticDump: Boolean = false
 )
 
 /**
@@ -481,6 +485,19 @@ class ColumnGenerationStandardExecutors(
             if (milpResult is Failed) return@ColumnGenerationFinalSolver Failed(milpResult.error)
             if (milpResult is Fatal) return@ColumnGenerationFinalSolver Fatal(milpResult.errors)
             val solved = (milpResult as Ok).value
+            // 终局 MILP 没有 incumbent 时必须显式失败：不可行问题不能以空解继续，否则下游会把
+            // 「未选中任何列」当成可行结果。 / A final MILP without an incumbent must fail explicitly;
+            // otherwise downstream code treats "no column selected" as a feasible outcome.
+            if (solved.solution == null || solved.values.isEmpty()) {
+                if (config.enableFinalInfeasibleDiagnosticDump) {
+                    dumpFinalModelDiagnostics(model, state.columns, load)
+                }
+                return@ColumnGenerationFinalSolver Failed(
+                    ErrorCode.ApplicationError,
+                    "final MILP has no incumbent: status=${solved.problemStatus}, " +
+                        "termination=${solved.terminationReason}, presence=${solved.solutionPresence}"
+                )
+            }
             model.setSolution(normalizeScalarSolution(solved.values).value!!)
             val selectedBins = when (val result = collectSelectedBins(model, bins, state.columns, assignment)) {
                 is Ok -> result.value
@@ -829,4 +846,48 @@ class ColumnGenerationStandardExecutors(
             converter = IntoValue.fromConverter(FltX)
         )
     }
+}
+
+/**
+ * 终局 MILP 不可行时按需输出诊断（由 `enableFinalInfeasibleDiagnosticDump` 显式开启）。
+ *
+ * 输出需求条目（模式、键、需求值与范围）与当前列池中每列装载的货品统计，用于判断是「列池缺少
+ * 覆盖某些需求的列」还是「需求条目本身互相冲突」。
+ *
+ * @param model 终局模型
+ * @param columns 当前列池
+ * @param load 需求负载符号集合
+ */
+private fun dumpFinalModelDiagnostics(
+    model: LinearMetaModel<FltX>,
+    columns: List<BinLayer>,
+    load: Load<FltX>
+) {
+    fun keyText(key: Bpp3dDemandKey): String = when (key) {
+        is Bpp3dDemandKey.Item -> "item#${System.identityHashCode(key.item)}"
+        is Bpp3dDemandKey.Material -> "material=${key.material.no}"
+        else -> key::class.simpleName ?: "<key>"
+    }
+
+    val sb = StringBuilder()
+    sb.appendLine("OSPF-CG-DIAG: final MILP has no incumbent")
+    sb.appendLine("  model=${model.name} columns=${columns.size} demands=${load.demandEntries.size}")
+    for ((index, demand) in load.demandEntries.withIndex()) {
+        sb.appendLine(
+            "  demand[$index] mode=${demand.mode::class.simpleName} ${keyText(demand.key)} " +
+                "demand=${demand.demand} range=[${demand.demandRange.lowerBound.value}, " +
+                "${demand.demandRange.upperBound.value}] unit=${demand.quantityUnit}"
+        )
+    }
+    for ((index, column) in columns.withIndex()) {
+        val itemNames = column.units
+            .mapNotNull { placement -> (placement.unit as? Item)?.let { item -> "#${System.identityHashCode(item)}" } }
+            .groupingBy { name -> name }
+            .eachCount()
+        sb.appendLine(
+            "  column[$index] units=${column.units.size} items=$itemNames " +
+                "depth=${column.depth} bin=${column.bin?.typeCode}"
+        )
+    }
+    System.err.println(sb)
 }
