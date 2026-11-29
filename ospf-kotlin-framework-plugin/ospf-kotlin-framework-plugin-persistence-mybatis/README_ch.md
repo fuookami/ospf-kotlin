@@ -61,7 +61,7 @@ repository.delete(where)
 
 ## 数据库方言与会话
 
-保留旧的 `MybatisRepository(mapper, resolver, ...)` 构造方式，供外部 mapper 使用。数据库已知时，请把方言作为最后一个参数传入。`MybatisDialect.SQLite`、`.MySQL`、`.PostgreSQL` 和 `.H2` 分别提供匹配的分页及 NULL 排序规则。默认的 `Portable` 方言供旧调用方使用；在指定具体方言前，只有 OFFSET 的分页和 `LENGTH` 会返回结构化失败。
+保留旧的 `MybatisRepository(mapper, resolver, ...)` 构造方式，供外部 mapper 使用。数据库已知时，请把方言作为最后一个参数传入。`MybatisDialect.SQLite`、`.MySQL`、`.PostgreSQL`、`.H2` 和 `.DuckDB` 分别提供匹配的分页及 NULL 排序规则。默认的 `Portable` 方言供旧调用方使用；在指定具体方言前，只有 OFFSET 的分页和 `LENGTH` 会返回结构化失败。
 
 resolver 的值是数据库中的物理列名，应保留其实际大小写。H2 默认模式下，未引用 DDL 标识符会存为大写，因此显式 H2 resolver 应将 `displayName` 映射为 `DISPLAY_NAME`。若 H2 列是用引号创建且区分大小写，请映射其精确名称，例如 `display_name`。
 
@@ -79,7 +79,7 @@ session.close().valueOrFail()
 
 session 默认 `autoCommit = false`，请显式调用 `commit()` 或 `rollback()` 并处理返回的 `Try`。关闭后调用 `mapper()`、`commit()` 或 `rollback()` 会返回结构化失败。
 
-内置方言在 MySQL、PostgreSQL 和 H2 中使用 `CHAR_LENGTH`，在 SQLite 中使用 `LENGTH`。Portable 方言不会猜测这两类函数的语义差异。未知函数、参数数量错误、非法标识符或不支持的分页会在执行 mapper 前返回结构化失败。
+内置方言在 MySQL、PostgreSQL 和 H2 中使用 `CHAR_LENGTH`，在 SQLite 和 DuckDB 中使用 `LENGTH`。Portable 方言不会猜测这两类函数的语义差异。未知函数、参数数量错误、非法标识符或不支持的分页会在执行 mapper 前返回结构化失败。
 
 ## 强类型列绑定
 

@@ -38,7 +38,10 @@ enum class RelationalQueryDialect {
     Oracle,
 
     /** H2 方言 / H2 dialect */
-    H2
+    H2,
+
+    /** DuckDB 方言 / DuckDB dialect */
+    DuckDB
 }
 
 /**
@@ -468,6 +471,7 @@ class SqlRelationalQueryCompiler(
                 RelationalQueryDialect.SQLite -> Ok(" LIMIT -1 OFFSET ${page.offset}")
                 RelationalQueryDialect.Oracle -> Ok(" OFFSET ${page.offset} ROWS")
                 RelationalQueryDialect.H2 -> Ok(" OFFSET ${page.offset} ROWS")
+                RelationalQueryDialect.DuckDB -> Ok(" OFFSET ${page.offset}")
             }
         }
         return Ok(
@@ -477,6 +481,7 @@ class SqlRelationalQueryCompiler(
                 RelationalQueryDialect.SQLite -> " LIMIT $limit OFFSET ${page.offset}"
                 RelationalQueryDialect.Oracle -> " OFFSET ${page.offset} ROWS FETCH NEXT $limit ROWS ONLY"
                 RelationalQueryDialect.H2 -> " OFFSET ${page.offset} ROWS FETCH NEXT $limit ROWS ONLY"
+                RelationalQueryDialect.DuckDB -> " LIMIT $limit OFFSET ${page.offset}"
             }
         )
     }
@@ -673,6 +678,9 @@ class SqlRelationalQueryCompiler(
                     field = field,
                     reason = "SQLite regex requires an application-registered function / SQLite 正则需要应用注册函数"
                 )
+                RelationalQueryDialect.DuckDB -> Ok(
+                    "${if (expression.negated) "NOT " else ""}REGEXP_MATCHES(${value.value}, ${pattern.value})"
+                )
             }
         }
         val patternConstant = expression.pattern as? ScalarConstant<*>
@@ -849,7 +857,8 @@ class SqlRelationalQueryCompiler(
             RelationalQueryDialect.MySQL,
             RelationalQueryDialect.PostgreSQL,
             RelationalQueryDialect.SQLite,
-            RelationalQueryDialect.H2 -> when (value) {
+            RelationalQueryDialect.H2,
+            RelationalQueryDialect.DuckDB -> when (value) {
                 Trivalent.True -> "TRUE"
                 Trivalent.False -> "FALSE"
                 Trivalent.Unknown -> "NULL"

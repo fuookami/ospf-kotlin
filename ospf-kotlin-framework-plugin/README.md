@@ -17,6 +17,7 @@ This module set provides persistence and message infrastructure plugins for the 
 | `ospf-kotlin-framework-plugin-persistence-h2` | H2 datasource initialization and Ktorm / MyBatis-Plus / JdbcClient management |
 | `ospf-kotlin-framework-plugin-persistence-jdbcclient` | Spring JdbcClient expression repository and relational SQL translation |
 | `ospf-kotlin-framework-plugin-persistence-sqlite` | SQLite datasource initialization and Ktorm / MyBatis-Plus / JdbcClient management |
+| `ospf-kotlin-framework-plugin-persistence-duckdb` | DuckDB datasource initialization and Ktorm / MyBatis-Plus / JdbcClient management |
 | `ospf-kotlin-framework-plugin-persistence-redis` | Redis sentinel client management with structured data and serialization extensions |
 | `ospf-kotlin-framework-plugin-persistence-expression-ksp` | KSP compile-time processor that generates `PredicateSchema` from `@PredicateEntity` annotations |
 
@@ -30,10 +31,11 @@ Each relational adapter has a database-specific factory in the corresponding dat
 | MySQL | `MySQL.initKtorm` / `MySQL.getKtormBackend` | `MySQL.initMybatis` / `MySQL.getMybatisBackend` | `MySQL.initJdbcClient` / `MySQL.getJdbcClient` |
 | PostgreSQL | `PostgreSQL.initKtorm` / `PostgreSQL.getKtormBackend` | `PostgreSQL.initMybatis` / `PostgreSQL.getMybatisBackend` | `PostgreSQL.initJdbcClient` / `PostgreSQL.getJdbcClient` |
 | H2 | `H2.initKtorm` / `H2.getKtormBackend` | `H2.initMybatis` / `H2.getMybatisBackend` | `H2.initJdbcClient` / `H2.getJdbcClient` |
+| DuckDB | `DuckDB.initKtorm` / `DuckDB.getKtormBackend` | `DuckDB.initMybatis` / `DuckDB.getMybatisBackend` | `DuckDB.initJdbcClient` / `DuckDB.getJdbcClient` |
 
 The Ktorm backend pairs `Database` with the matching `RelationalQueryDialect`; pass the backend when using the relational query compiler so database-specific pagination and SQL capabilities are explicit. The MyBatis backend owns its `SqlSessionFactory`; `openSession` and `mapper` return `Ret`, while `commit`, `rollback`, and session `close` return `Try`. Close each short-lived session scope when finished; the backend does not close a datasource supplied by its database manager. Existing `MybatisRepository` construction with an externally configured `BaseMapper` remains supported. The JdbcClient backend pairs Spring `JdbcClient` with a `JdbcClientDialect` for identifier quoting, pagination, and null ordering.
 
-The database plugin owns the shared connection pool. Call its `close(key): Try` method with that plugin's `*ClientKey` type to close the pool; this also invalidates Ktorm, MyBatis, and JdbcClient backends created for that key. There is no close-by-name overload. Directly supplied `Database`, `BaseMapper`, `JdbcClient`, or `DataSource` instances remain owned by the caller. The original nullable `Sqlite.init` and `MySQL.init` Ktorm entry points remain available for compatibility; the standardized `initKtorm` entry points return `Ret`.
+The database plugin owns the shared connection pool. Call its `close(key): Try` method with that plugin's `*ClientKey` type to close the pool; this also invalidates Ktorm, MyBatis, and JdbcClient backends created for that key. There is no close-by-name overload. Directly supplied `Database`, `BaseMapper`, `JdbcClient`, or `DataSource` instances remain owned by the caller. The original nullable `Sqlite.init`, `MySQL.init`, and `DuckDB.init` Ktorm entry points remain available for compatibility; the standardized `initKtorm` entry points return `Ret`.
 
 For MyBatis, the selected `MybatisDialect` controls database-specific SQL. Database factories choose their matching dialect; direct repository construction with an external `BaseMapper` should also select one. The portable dialect returns `Failed` for unsupported SQL expressions.
 
@@ -99,7 +101,7 @@ JdbcClient uses bound `?` parameters and a `JdbcClientDialect` supplied by a dat
 
 ## Database Integration Tests
 
-Repository integration tests exercise CRUD across all twelve database/adapter combinations. SQLite tests use isolated temporary files and H2 tests use isolated in-memory databases, so they run without an external database service. MySQL and PostgreSQL tests create uniquely named temporary databases and remove them afterward. Those live tests are skipped unless `OSPF_TEST_MYSQL_HOST` or `OSPF_TEST_POSTGRESQL_HOST` is set; the database module READMEs list the required port and credential variables, server versions, and test commands. See [MySQL test setup](ospf-kotlin-framework-plugin-persistence-mysql/README.md) and [PostgreSQL test setup](ospf-kotlin-framework-plugin-persistence-postgresql/README.md).
+Repository integration tests exercise CRUD across all fifteen database/adapter combinations. SQLite, H2, and DuckDB tests use isolated temporary files or in-memory databases, so they run without an external database service. MySQL and PostgreSQL tests create uniquely named temporary databases and remove them afterward. Those live tests are skipped unless `OSPF_TEST_MYSQL_HOST` or `OSPF_TEST_POSTGRESQL_HOST` is set; the database module READMEs list the required port and credential variables, server versions, and test commands. See [MySQL test setup](ospf-kotlin-framework-plugin-persistence-mysql/README.md) and [PostgreSQL test setup](ospf-kotlin-framework-plugin-persistence-postgresql/README.md).
 
 ## PO/DTO Quantity Ownership Example
 

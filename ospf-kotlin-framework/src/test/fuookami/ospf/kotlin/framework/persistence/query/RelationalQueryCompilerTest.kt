@@ -71,17 +71,20 @@ class RelationalQueryCompilerTest {
         val sqlite = SqlRelationalQueryCompiler(RelationalQueryDialect.SQLite).compile(plan)
         val oracle = SqlRelationalQueryCompiler(RelationalQueryDialect.Oracle).compile(plan)
         val h2 = SqlRelationalQueryCompiler(RelationalQueryDialect.H2).compile(plan)
+        val duckdb = SqlRelationalQueryCompiler(RelationalQueryDialect.DuckDB).compile(plan)
 
         assertTrue(mysql.ok)
         assertTrue(postgres.ok)
         assertTrue(sqlite.ok)
         assertTrue(oracle.ok)
         assertTrue(h2.ok)
+        assertTrue(duckdb.ok)
         assertEquals(listOf("OPEN", 100), mysql.value?.parameters)
         assertEquals(listOf("OPEN", 100), postgres.value?.parameters)
         assertEquals(listOf("OPEN", 100), sqlite.value?.parameters)
         assertEquals(listOf("OPEN", 100), oracle.value?.parameters)
         assertEquals(listOf("OPEN", 100), h2.value?.parameters)
+        assertEquals(listOf("OPEN", 100), duckdb.value?.parameters)
         assertTrue(mysql.value?.sql?.contains("SELECT `o`.`id`, `o`.`status` AS `state`") == true)
         assertTrue(mysql.value?.sql?.endsWith("LIMIT 20, 10") == true)
         assertTrue(postgres.value?.sql?.contains("SELECT \"o\".\"id\", \"o\".\"status\" AS \"state\"") == true)
@@ -92,6 +95,8 @@ class RelationalQueryCompilerTest {
         assertTrue(oracle.value?.sql?.endsWith("OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY") == true)
         assertTrue(h2.value?.sql?.endsWith("OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY") == true)
         assertTrue(h2.value?.sql?.contains("\"o\".\"id\"") == true)
+        assertTrue(duckdb.value?.sql?.contains("SELECT \"o\".\"id\", \"o\".\"status\" AS \"state\"") == true)
+        assertTrue(duckdb.value?.sql?.endsWith("LIMIT 10 OFFSET 20") == true)
         assertFalse(mysql.value?.sql?.contains("OPEN") == true)
     }
 
@@ -107,6 +112,7 @@ class RelationalQueryCompilerTest {
         val sqlite = SqlRelationalQueryCompiler(RelationalQueryDialect.SQLite).compile(plan)
         val oracle = SqlRelationalQueryCompiler(RelationalQueryDialect.Oracle).compile(plan)
         val h2 = SqlRelationalQueryCompiler(RelationalQueryDialect.H2).compile(plan)
+        val duckdb = SqlRelationalQueryCompiler(RelationalQueryDialect.DuckDB).compile(plan)
         val mysql = SqlRelationalQueryCompiler(RelationalQueryDialect.MySQL).compile(plan)
 
         assertTrue(postgres.ok)
@@ -121,6 +127,9 @@ class RelationalQueryCompilerTest {
         assertTrue(h2.ok)
         assertTrue(h2.value?.sql?.endsWith("OFFSET 20 ROWS") == true)
         assertFalse(h2.value?.sql?.contains("FETCH NEXT") == true)
+        assertTrue(duckdb.ok)
+        assertTrue(duckdb.value?.sql?.endsWith("OFFSET 20") == true)
+        assertFalse(duckdb.value?.sql?.contains("LIMIT") == true)
         assertTrue(mysql.failed)
         val mysqlFailure = (mysql as Failed<*, *, *>).error.value
             as RelationalQueryCompilationError
@@ -151,6 +160,33 @@ class RelationalQueryCompilerTest {
         assertTrue(result.ok)
         assertEquals(listOf("Ada.*"), result.value?.parameters)
         assertTrue(result.value?.sql?.contains("REGEXP_LIKE(\"o\".\"name\", ?)") == true)
+        assertTrue(result.value?.sql?.contains("\"o\".\"name\" DESC NULLS LAST") == true)
+    }
+
+    @Test
+    fun duckdbUsesStandardNullOrderingAndRegexFunction() {
+        val plan = RelationalQueryPlan(
+            root = QuerySource("orders", "o"),
+            predicate = PatternMatch(
+                value = ScalarReference<String>(PropertyPath.parse("o.name")),
+                pattern = ScalarConstant("Ada.*"),
+                mode = PatternMatchMode.Regex
+            ),
+            projections = listOf(ProjectionSpec(ColumnRef("o", "id"))),
+            orderBy = listOf(
+                OrderSpec(
+                    column = ColumnRef("o", "name"),
+                    direction = SortDirection.Descending,
+                    nulls = NullsOrder.Last
+                )
+            )
+        )
+
+        val result = SqlRelationalQueryCompiler(RelationalQueryDialect.DuckDB).compile(plan)
+
+        assertTrue(result.ok)
+        assertEquals(listOf("Ada.*"), result.value?.parameters)
+        assertTrue(result.value?.sql?.contains("REGEXP_MATCHES(\"o\".\"name\", ?)") == true)
         assertTrue(result.value?.sql?.contains("\"o\".\"name\" DESC NULLS LAST") == true)
     }
 

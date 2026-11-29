@@ -22,6 +22,7 @@
         <module>ospf-kotlin-framework-plugin-persistence-postgresql</module>
         <module>ospf-kotlin-framework-plugin-persistence-h2</module>
         <module>ospf-kotlin-framework-plugin-persistence-sqlite</module>
+        <module>ospf-kotlin-framework-plugin-persistence-duckdb</module>
         <module>ospf-kotlin-framework-plugin-persistence-redis</module>
         <module>ospf-kotlin-framework-plugin-persistence-ktorm</module>
         <module>ospf-kotlin-framework-plugin-persistence-mybatis</module>

@@ -106,9 +106,10 @@ sealed class AbstractTokenList<T : RealNumber<T>> : AutoCloseable {
      * @param solution 按索引排列的求解结果列表 / Solve result list ordered by index
     */
     open fun setSolution(solution: List<T>) {
-        assert(solution.size >= tokens.size)
-        for ((index, token) in tokensInSolver.withIndex()) {
-            token.setResult(solution[index])
+        val solverTokens = tokensInSolver
+        val count = minOf(solution.size, solverTokens.size)
+        for (index in 0 until count) {
+            solverTokens[index].setResult(solution[index])
         }
     }
 
@@ -129,9 +130,10 @@ sealed class AbstractTokenList<T : RealNumber<T>> : AutoCloseable {
      * @param solution 按索引排列的原始结果列表 / Raw result list ordered by index
     */
     open fun setSolverSolution(solution: List<Flt64>) {
-        assert(solution.size >= tokens.size)
-        for ((index, token) in tokensInSolver.withIndex()) {
-            token._result = solution[index]
+        val solverTokens = tokensInSolver
+        val count = minOf(solution.size, solverTokens.size)
+        for (index in 0 until count) {
+            solverTokens[index]._result = solution[index]
         }
     }
 
@@ -211,9 +213,10 @@ class TokenList<T : RealNumber<T>>(
 
     override fun setSolution(solution: List<T>) {
         synchronized(lock) {
-            assert(solution.size >= tokensInSolver.size)
-            for ((index, token) in tokensInSolver.withIndex()) {
-                token.setResult(solution[index])
+            val solverTokens = tokensInSolver
+            val count = minOf(solution.size, solverTokens.size)
+            for (index in 0 until count) {
+                solverTokens[index].setResult(solution[index])
             }
             _cachedSolution = tokens.any { it.resultFlt64 != null }
         }
@@ -230,9 +233,10 @@ class TokenList<T : RealNumber<T>>(
 
     override fun setSolverSolution(solution: List<Flt64>) {
         synchronized(lock) {
-            assert(solution.size >= tokensInSolver.size)
-            for ((index, token) in tokensInSolver.withIndex()) {
-                token._result = solution[index]
+            val solverTokens = tokensInSolver
+            val count = minOf(solution.size, solverTokens.size)
+            for (index in 0 until count) {
+                solverTokens[index]._result = solution[index]
             }
             _cachedSolution = tokens.any { it.resultFlt64 != null }
         }
@@ -576,9 +580,10 @@ sealed class MutableTokenList<T : RealNumber<T>>(
 
     override fun setSolution(solution: List<T>) {
         synchronized(lock) {
-            assert(solution.size >= tokensInSolver.size)
-            for ((index, token) in tokensInSolver.withIndex()) {
-                token.setResult(solution[index])
+            val solverTokens = tokensInSolver
+            val count = minOf(solution.size, solverTokens.size)
+            for (index in 0 until count) {
+                solverTokens[index].setResult(solution[index])
             }
             _cachedSolution = tokens.any { it.resultFlt64 != null }
         }
@@ -595,9 +600,10 @@ sealed class MutableTokenList<T : RealNumber<T>>(
 
     override fun setSolverSolution(solution: List<Flt64>) {
         synchronized(lock) {
-            assert(solution.size >= tokensInSolver.size)
-            for ((index, token) in tokensInSolver.withIndex()) {
-                token._result = solution[index]
+            val solverTokens = tokensInSolver
+            val count = minOf(solution.size, solverTokens.size)
+            for (index in 0 until count) {
+                solverTokens[index]._result = solution[index]
             }
             _cachedSolution = tokens.any { it.resultFlt64 != null }
         }
