@@ -4,6 +4,7 @@
 package fuookami.ospf.kotlin.core.model.constraint_programming
 
 import java.math.BigInteger
+import kotlin.ConsistentCopyVisibility
 import fuookami.ospf.kotlin.utils.error.ErrorCode
 import fuookami.ospf.kotlin.utils.functional.Failed
 import fuookami.ospf.kotlin.utils.functional.Fatal
@@ -49,6 +50,7 @@ data class IntervalValue(
  * @property origin 稳定身份来源 / Stable identity origin
  * @property identityProvenance 完整身份来源集合 / Complete identity provenance
  */
+@ConsistentCopyVisibility
 data class IntervalVariable private constructor(
     val id: IntervalId,
     val start: ConstraintProgrammingExpression,
@@ -59,6 +61,18 @@ data class IntervalVariable private constructor(
     val origin: String? = null,
     val identityProvenance: List<ModelElementOrigin> = emptyList()
 ) {
+    internal fun mapExpressions(
+        mapExpression: (ConstraintProgrammingExpression) -> ConstraintProgrammingExpression,
+        mapPresence: (BooleanLiteral) -> BooleanLiteral = { it }
+    ): IntervalVariable {
+        return copy(
+            start = mapExpression(start),
+            size = mapExpression(size),
+            end = mapExpression(end),
+            presence = presence?.let(mapPresence)
+        )
+    }
+
     /** duration 语义别名。 / Duration semantic alias. */
     val duration: ConstraintProgrammingExpression
         get() = size
@@ -249,9 +263,14 @@ data class IntervalVariable private constructor(
  *
  * @property intervals 参与排程的 interval / Scheduled intervals
  */
+@ConsistentCopyVisibility
 data class NoOverlap private constructor(
     val intervals: List<IntervalVariable>
 ) : ConstraintProgrammingConstraint {
+    internal fun mapIntervals(mapInterval: (IntervalVariable) -> IntervalVariable): NoOverlap {
+        return copy(intervals = intervals.map(mapInterval))
+    }
+
     override val variables: Set<VariableId>
         get() = intervals.flatMapTo(linkedSetOf()) { it.variables }
 
@@ -305,11 +324,23 @@ data class NoOverlap private constructor(
  * @property demands 对应资源需求 / Corresponding resource demands
  * @property capacity 容量表达式 / Capacity expression
  */
+@ConsistentCopyVisibility
 data class Cumulative private constructor(
     val intervals: List<IntervalVariable>,
     val demands: List<ConstraintProgrammingExpression>,
     val capacity: ConstraintProgrammingExpression
 ) : ConstraintProgrammingConstraint {
+    internal fun mapContents(
+        mapInterval: (IntervalVariable) -> IntervalVariable,
+        mapExpression: (ConstraintProgrammingExpression) -> ConstraintProgrammingExpression
+    ): Cumulative {
+        return copy(
+            intervals = intervals.map(mapInterval),
+            demands = demands.map(mapExpression),
+            capacity = mapExpression(capacity)
+        )
+    }
+
     override val variables: Set<VariableId>
         get() = linkedSetOf<VariableId>().apply {
             intervals.forEach { addAll(it.variables) }

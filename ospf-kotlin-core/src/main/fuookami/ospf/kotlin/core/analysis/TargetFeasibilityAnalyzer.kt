@@ -330,10 +330,8 @@ internal object ConstraintProgrammingSnapshotBuilder {
         interval: IntervalVariable,
         domains: Map<VariableId, IntegerDomain>
     ): IntervalVariable {
-        return interval.copy(
-            start = rebindExpression(interval.start, domains),
-            size = rebindExpression(interval.size, domains),
-            end = rebindExpression(interval.end, domains)
+        return interval.mapExpressions(
+            mapExpression = { rebindExpression(it, domains) }
         )
     }
 
@@ -375,13 +373,10 @@ internal object ConstraintProgrammingSnapshotBuilder {
             is ConstraintProgrammingConstraint.ForbiddenAssignments -> constraint.copy(
                 expressions = constraint.expressions.map { rebindExpression(it, domains) }
             )
-            is NoOverlap -> constraint.copy(
-                intervals = constraint.intervals.map { rebindInterval(it, domains) }
-            )
-            is Cumulative -> constraint.copy(
-                intervals = constraint.intervals.map { rebindInterval(it, domains) },
-                demands = constraint.demands.map { rebindExpression(it, domains) },
-                capacity = rebindExpression(constraint.capacity, domains)
+            is NoOverlap -> constraint.mapIntervals { rebindInterval(it, domains) }
+            is Cumulative -> constraint.mapContents(
+                mapInterval = { rebindInterval(it, domains) },
+                mapExpression = { rebindExpression(it, domains) }
             )
             is ConstraintProgrammingConstraint.Circuit -> constraint.copy(
                 successors = constraint.successors.map { rebindExpression(it, domains) }

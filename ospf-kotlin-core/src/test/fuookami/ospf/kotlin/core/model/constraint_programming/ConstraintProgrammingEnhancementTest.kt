@@ -316,7 +316,12 @@ class ConstraintProgrammingEnhancementTest {
             size = ConstraintProgrammingExpression.Constant(Int64.one),
             end = ConstraintProgrammingExpression.Constant(Int64.one)
         ).value!!
-        val intervalTwo = intervalOne.copy(id = IntervalId("interval:two"))
+        val intervalTwo = IntervalVariable(
+            id = IntervalId("interval:two"),
+            start = intervalOne.start,
+            size = intervalOne.size,
+            end = intervalOne.end
+        ).value!!
         assertSameCanonicalText(
             snapshot(NoOverlap(listOf(intervalOne, intervalTwo)).value!!, listOf(intervalTwo, intervalOne)),
             snapshot(NoOverlap(listOf(intervalTwo, intervalOne)).value!!, listOf(intervalOne, intervalTwo))
@@ -329,10 +334,11 @@ class ConstraintProgrammingEnhancementTest {
             ),
             capacity = ConstraintProgrammingExpression.Constant(Int64(3))
         ).value!!
-        val secondCumulative = firstCumulative.copy(
+        val secondCumulative = Cumulative(
             intervals = firstCumulative.intervals.reversed(),
-            demands = firstCumulative.demands.reversed()
-        )
+            demands = firstCumulative.demands.reversed(),
+            capacity = firstCumulative.capacity
+        ).value!!
         assertSameCanonicalText(snapshot(firstCumulative), snapshot(secondCumulative))
     }
 

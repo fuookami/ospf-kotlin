@@ -242,10 +242,20 @@ class ConstraintProgrammingModel(
                 "interval ID 重复：${interval.id} / Duplicate interval ID: ${interval.id}"
             )
         }
-        intervals[interval.id] = interval.copy(
+        val normalized = IntervalVariable(
+            id = interval.id,
+            start = interval.start,
+            size = interval.size,
+            end = interval.end,
+            presence = interval.presence,
             scope = metadata.scope,
+            origin = interval.origin,
             identityProvenance = metadata.provenance
         )
+        if (normalized.failed) {
+            return propagateModelFailure(normalized)
+        }
+        intervals[interval.id] = normalized.value!!
         return ok(interval.id)
     }
 

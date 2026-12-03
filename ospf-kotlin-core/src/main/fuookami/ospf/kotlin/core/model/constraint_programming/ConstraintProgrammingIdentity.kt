@@ -51,11 +51,9 @@ internal fun BooleanLiteral.bindStableVariableIds(
 internal fun IntervalVariable.bindStableVariableIds(
     bindings: Map<AbstractVariableItem<*, *>, VariableId>
 ): IntervalVariable {
-    return copy(
-        start = start.bindStableVariableIds(bindings),
-        size = size.bindStableVariableIds(bindings),
-        end = end.bindStableVariableIds(bindings),
-        presence = presence?.bindStableVariableIds(bindings)
+    return mapExpressions(
+        mapExpression = { it.bindStableVariableIds(bindings) },
+        mapPresence = { it.bindStableVariableIds(bindings) }
     )
 }
 
@@ -126,11 +124,10 @@ internal fun ConstraintProgrammingConstraint.bindStableVariableIds(
                 )
             }
         )
-        is NoOverlap -> copy(intervals = intervals.map { it.bindStableVariableIds(bindings) })
-        is Cumulative -> copy(
-            intervals = intervals.map { it.bindStableVariableIds(bindings) },
-            demands = demands.map { it.bindStableVariableIds(bindings) },
-            capacity = capacity.bindStableVariableIds(bindings)
+        is NoOverlap -> mapIntervals { it.bindStableVariableIds(bindings) }
+        is Cumulative -> mapContents(
+            mapInterval = { it.bindStableVariableIds(bindings) },
+            mapExpression = { it.bindStableVariableIds(bindings) }
         )
     }
 }
