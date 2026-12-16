@@ -39,6 +39,9 @@ interface UnitSystem {
     */
     val name: String
 
+    /** 推导单位的归属上限；null 表示不额外限定 / Affiliation limit for derived units; null leaves inherited tags unrestricted */
+    val derivedUnitAffiliations: Set<UnitAffiliation>? get() = null
+
     /**
      * 基本单位映射 / Base units mapping
      *
@@ -148,12 +151,25 @@ interface UnitSystem {
     fun deriveUnit(quantity: DerivedQuantity): PhysicalUnit? {
         var resultScale = Scale()
         val symbolParts = mutableListOf<String>()
+        val affiliations = mutableSetOf<UnitAffiliation>()
+        val applicableDomains = mutableSetOf<UnitDomainTag>()
+        var firstAffiliation = true
 
         for (fq in quantity.quantities) {
             val baseUnit = baseUnits[fq.dimension] ?: return null
             val power = fq.index
 
             if (power != 0) {
+                // 复合单位仅保留所有基本单位共有的归属，并合并适用领域。
+                // A compound unit keeps shared affiliations and unions applicable domains.
+                if (firstAffiliation) {
+                    affiliations.addAll(baseUnit.affiliations)
+                    firstAffiliation = false
+                } else {
+                    affiliations.retainAll(baseUnit.affiliations)
+                }
+                applicableDomains.addAll(baseUnit.applicableDomains)
+
                 // 累积比例
                 // Accumulate scale
                 val unitScale = baseUnit.scale
@@ -189,7 +205,9 @@ interface UnitSystem {
             quantity = quantity,
             conversionRule = UnitConversionRule.Linear(resultScale),
             name = name,
-            symbol = symbol
+            symbol = symbol,
+            affiliations = derivedUnitAffiliations?.let { affiliations intersect it } ?: affiliations,
+            applicableDomains = applicableDomains
         )
     }
 
@@ -222,12 +240,14 @@ interface UnitSystem {
  * @param baseUnits 基本单位映射 / Base units mapping
  * @param standardUnits 用户指定的标准单位 / User-specified standard units
  * @param derivedCache 导出单位缓存 / Derived units cache
+ * @param derivedUnitAffiliations 推导单位的可选归属上限 / Optional affiliation limit for derived units
 */
 data class ConcreteUnitSystem(
     override val name: String,
     override val baseUnits: Map<FundamentalQuantityDimension, PhysicalUnit>,
     override val standardUnits: MutableMap<DerivedQuantity, PhysicalUnit> = ConcurrentHashMap(),
-    override val derivedCache: MutableMap<DerivedQuantity, PhysicalUnit> = ConcurrentHashMap()
+    override val derivedCache: MutableMap<DerivedQuantity, PhysicalUnit> = ConcurrentHashMap(),
+    override val derivedUnitAffiliations: Set<UnitAffiliation>? = null
 ) : UnitSystem
 
 /**
@@ -250,6 +270,7 @@ class UnitSystemBuilder {
     private val baseUnits: MutableMap<FundamentalQuantityDimension, PhysicalUnit>
     private val derivedUnits: MutableMap<DerivedQuantity, PhysicalUnit>
     private val standardUnits: MutableMap<DerivedQuantity, PhysicalUnit>
+    private var derivedUnitAffiliations: Set<UnitAffiliation>? = null
 
     /**
      * 创建新的单位制构建器 / Create new unit system builder
@@ -276,6 +297,7 @@ class UnitSystemBuilder {
         this.baseUnits = prototype.baseUnits.toMutableMap()
         this.derivedUnits = mutableMapOf()
         this.standardUnits = prototype.standardUnits.toMutableMap()
+        this.derivedUnitAffiliations = prototype.derivedUnitAffiliations
     }
 
     /**
@@ -317,6 +339,17 @@ class UnitSystemBuilder {
     }
 
     /**
+     * 限定自动推导单位可保留的归属 / Limit affiliations retained by automatically derived units
+     *
+     * @param affiliations 归属上限；null 表示取消限定 / Affiliation limit; null removes the limit
+     * @return 构建器实例 / Builder instance
+     */
+    fun withDerivedUnitAffiliations(affiliations: Set<UnitAffiliation>?): UnitSystemBuilder {
+        derivedUnitAffiliations = affiliations
+        return this
+    }
+
+    /**
      * 构建单位制 / Build unit system
      *
      * @return 构建的单位制实例 / Built unit system instance
@@ -326,7 +359,8 @@ class UnitSystemBuilder {
             name = name,
             baseUnits = baseUnits.toMap(),
             standardUnits = ConcurrentHashMap(standardUnits),
-            derivedCache = ConcurrentHashMap(derivedUnits)
+            derivedCache = ConcurrentHashMap(derivedUnits),
+            derivedUnitAffiliations = derivedUnitAffiliations
         )
         return system
     }
@@ -353,6 +387,7 @@ class UnitSystemBuilder {
 */
 object SI : UnitSystem {
     override val name: String = "SI"
+    override val derivedUnitAffiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
 
     override val baseUnits: Map<FundamentalQuantityDimension, PhysicalUnit> by lazy {
         mapOf(
@@ -416,6 +451,7 @@ object SI : UnitSystem {
 */
 object MKS : UnitSystem {
     override val name: String = "MKS"
+    override val derivedUnitAffiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.MKS)
 
     override val baseUnits: Map<FundamentalQuantityDimension, PhysicalUnit> by lazy {
         mapOf(
@@ -448,6 +484,7 @@ object MKS : UnitSystem {
 */
 object CGS : UnitSystem {
     override val name: String = "CGS"
+    override val derivedUnitAffiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.CGS)
 
     override val baseUnits: Map<FundamentalQuantityDimension, PhysicalUnit> by lazy {
         mapOf(

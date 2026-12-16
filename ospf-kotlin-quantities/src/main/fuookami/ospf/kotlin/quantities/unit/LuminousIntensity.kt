@@ -33,6 +33,10 @@ object Candela : PhysicalUnit() {
     /** 对应物理量：发光强度 / Corresponding quantity: LuminousIntensity */
     override val quantity = LuminousIntensity
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
+
+    override val applicableDomains = setOf(UnitDomains.Photometry, UnitDomains.Optics)
+
     /** 比例因子：1（基本单位）/ Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }

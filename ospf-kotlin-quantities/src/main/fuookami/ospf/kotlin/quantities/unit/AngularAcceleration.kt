@@ -44,7 +44,11 @@ object RadianPerSecondSquared : DerivedPhysicalUnit(RadianPerSecond / Second) {
  *
  * 来源：常用角加速度单位，广泛用于工程和导航 / Source: Common angular acceleration unit, widely used in engineering and navigation
 */
-object DegreePerSecondSquared : DerivedPhysicalUnit(DegreePerSecond / Second) {
+object DegreePerSecondSquared : DerivedPhysicalUnit(
+    unit = DegreePerSecond / Second,
+    affiliations = setOf(UnitAffiliations.SICompatible),
+    applicableDomains = setOf(UnitDomains.Navigation, UnitDomains.MechanicalEngineering)
+) {
     override val name = "degree per second squared"
     override val symbol = "°/s²"
 

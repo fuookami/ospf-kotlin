@@ -29,7 +29,7 @@ object Joule : DerivedPhysicalUnit(Newton * Meter) {
  *
  * 定义：1 kJ = 10³ J / Definition: 1 kJ = 10³ J
 */
-object Kilojoule : DerivedPhysicalUnit(Joule * Scale.kilo) {
+object Kilojoule : DerivedPhysicalUnit(Joule * Scale.kilo, Joule.affiliations + UnitAffiliations.MTS) {
     override val name = "kilojoule"
     override val symbol = "kJ"
 
@@ -67,7 +67,7 @@ object Gigajoule : DerivedPhysicalUnit(Joule * Scale.giga) {
  *
  * 定义：1 eV = 1.602176634 × 10⁻¹⁹ J / Definition: 1 eV = 1.602176634 × 10⁻¹⁹ J
 */
-object Electronvolt : DerivedPhysicalUnit(Joule * FltX("1.602176634e-19")) {
+object Electronvolt : DerivedPhysicalUnit(Joule * FltX("1.602176634e-19"), setOf(UnitAffiliations.SICompatible)) {
     override val name = "electronvolt"
     override val symbol = "eV"
 
@@ -121,7 +121,7 @@ object Gigaelectronvolt : DerivedPhysicalUnit(Electronvolt * Scale.giga) {
  * 定义：1 kWh = 1 kW × 1 h = 3.6 × 10⁶ J
  * Definition: 1 kWh = 1 kW × 1 h = 3.6 × 10⁶ J
 */
-object KilowattHour : DerivedPhysicalUnit(Kilowatt * Hour) {
+object KilowattHour : DerivedPhysicalUnit(Kilowatt * Hour, applicableDomains = setOf(UnitDomains.Energy)) {
     override val name = "kilowatt-hour"
     override val symbol = "kWh"
 
@@ -175,7 +175,11 @@ object WattHour : DerivedPhysicalUnit(KilowattHour / Scale.kilo) {
  * 定义：1 cal = 4.184 J
  * Definition: 1 cal = 4.184 J
 */
-object Calorie : DerivedPhysicalUnit(Joule * FltX("4.184")) {
+object Calorie : DerivedPhysicalUnit(
+    unit = Joule * FltX("4.184"),
+    affiliations = setOf(UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Thermodynamics)
+) {
     override val name = "calorie"
     override val symbol = "cal"
 
@@ -190,7 +194,10 @@ object Calorie : DerivedPhysicalUnit(Joule * FltX("4.184")) {
  * 定义：1 kcal = 10³ cal = 4184 J
  * Definition: 1 kcal = 10³ cal = 4184 J
 */
-object Kilocalorie : DerivedPhysicalUnit(Calorie * Scale.kilo) {
+object Kilocalorie : DerivedPhysicalUnit(
+    Calorie * Scale.kilo,
+    applicableDomains = setOf(UnitDomains.Thermodynamics, UnitDomains.Nutrition, UnitDomains.FoodIndustry)
+) {
     override val name = "kilocalorie"
     override val symbol = "kcal"
 
@@ -205,7 +212,11 @@ object Kilocalorie : DerivedPhysicalUnit(Calorie * Scale.kilo) {
  * 定义：1 BTU ≈ 1055.06 J
  * Definition: 1 BTU ≈ 1055.06 J
 */
-object BritishThermalUnit : DerivedPhysicalUnit(Joule * FltX("1055.06")) {
+object BritishThermalUnit : DerivedPhysicalUnit(
+    unit = Joule * FltX("1055.06"),
+    affiliations = setOf(UnitAffiliations.Imperial),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
     override val name = "british thermal unit"
     override val symbol = "BTU"
 
@@ -220,7 +231,7 @@ object BritishThermalUnit : DerivedPhysicalUnit(Joule * FltX("1055.06")) {
  * 定义：1 erg = 10⁻⁷ J
  * Definition: 1 erg = 10⁻⁷ J
 */
-object Erg : DerivedPhysicalUnit(Joule * FltX("1e-7")) {
+object Erg : DerivedPhysicalUnit(Joule * FltX("1e-7"), setOf(UnitAffiliations.Metric, UnitAffiliations.CGS)) {
     override val name = "erg"
     override val symbol = "erg"
 

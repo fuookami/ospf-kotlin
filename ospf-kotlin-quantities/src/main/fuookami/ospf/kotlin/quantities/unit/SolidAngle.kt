@@ -32,6 +32,10 @@ object Steradian : PhysicalUnit() {
     /** 对应物理量：立体角 / Corresponding quantity: SolidAngle */
     override val quantity = SolidAngle
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
+
+    override val applicableDomains = setOf(UnitDomains.Photometry, UnitDomains.Optics)
+
     /** 比例因子：1（基本单位）/ Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
@@ -54,4 +58,8 @@ object SquareDegree : DerivedPhysicalUnit(Steradian * 0.00030461741978670857) {
 
     /** 对应物理量：立体角 / Corresponding quantity: SolidAngle */
     override val quantity = SolidAngle
+
+    override val affiliations = emptySet<UnitAffiliation>()
+
+    override val applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
 }

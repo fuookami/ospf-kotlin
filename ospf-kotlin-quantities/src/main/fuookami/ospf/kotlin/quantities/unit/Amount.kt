@@ -22,5 +22,9 @@ object Mole : PhysicalUnit() {
     override val symbol = "mol"
 
     override val quantity = AmountOfSubstance
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
+    override val applicableDomains = setOf(UnitDomains.Chemistry)
+
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }

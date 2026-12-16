@@ -62,7 +62,10 @@ object CentimeterPerSecondSquared : DerivedPhysicalUnit(CentimeterPerSecond / Se
  *
  * 来源：SI 导出加速度单位，常用于航天领域 / Source: SI derived acceleration unit, commonly used in aerospace
 */
-object KilometerPerSecondSquared : DerivedPhysicalUnit(KilometerPerSecond / Second) {
+object KilometerPerSecondSquared : DerivedPhysicalUnit(
+    KilometerPerSecond / Second,
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics, UnitDomains.Aviation)
+) {
     override val name = "kilometer per second squared"
     override val symbol = "kmps2"
 
@@ -81,7 +84,7 @@ object KilometerPerSecondSquared : DerivedPhysicalUnit(KilometerPerSecond / Seco
  *
  * 来源：英制加速度单位 / Source: Imperial acceleration unit
 */
-object InchPerSecondSquared : DerivedPhysicalUnit(InchPerSecond / Second) {
+object InchPerSecondSquared : DerivedPhysicalUnit(InchPerSecond / Second, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
     override val name = "inch per second squared"
     override val symbol = "ips2"
 
@@ -100,7 +103,11 @@ object InchPerSecondSquared : DerivedPhysicalUnit(InchPerSecond / Second) {
  *
  * 来源：英制加速度单位，常用于美国工程领域 / Source: Imperial acceleration unit, commonly used in US engineering
 */
-object FootPerSecondSquared : DerivedPhysicalUnit(FootPerSecond / Second) {
+object FootPerSecondSquared : DerivedPhysicalUnit(
+    unit = FootPerSecond / Second,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary, UnitAffiliations.FPS),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
     override val name = "foot per second squared"
     override val symbol = "fps2"
 
@@ -118,7 +125,7 @@ object FootPerSecondSquared : DerivedPhysicalUnit(FootPerSecond / Second) {
  *
  * 来源：ISO 80000-3 标准重力加速度定义，地球表面的平均重力加速度 / Source: ISO 80000-3 standard gravity definition, average gravitational acceleration at Earth's surface
 */
-object StandardGravity : DerivedPhysicalUnit(MeterPerSecondSquared * FltX(9.80665)) {
+object StandardGravity : DerivedPhysicalUnit(MeterPerSecondSquared * FltX(9.80665), emptySet()) {
     override val name = "standard gravity"
     override val symbol = "g"
 

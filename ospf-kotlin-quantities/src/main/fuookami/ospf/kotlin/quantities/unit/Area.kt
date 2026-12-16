@@ -77,7 +77,11 @@ object SquareKilometer : DerivedPhysicalUnit(Kilometer * Kilometer) {
  * 定义：1 are = 100 m²
  * Definition: 1 are = 100 m²
 */
-object Are : DerivedPhysicalUnit(SquareMeter * 100) {
+object Are : DerivedPhysicalUnit(
+    unit = SquareMeter * 100,
+    affiliations = setOf(UnitAffiliations.Metric),
+    applicableDomains = setOf(UnitDomains.Surveying, UnitDomains.Agriculture)
+) {
     override val name = "are"
     override val symbol = "are"
 
@@ -92,7 +96,11 @@ object Are : DerivedPhysicalUnit(SquareMeter * 100) {
  *
  * 常用于土地面积测量。 / Commonly used for land area measurement.
 */
-object Hectare : DerivedPhysicalUnit(Hectometer * Hectometer) {
+object Hectare : DerivedPhysicalUnit(
+    unit = Hectometer * Hectometer,
+    affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SICompatible),
+    applicableDomains = setOf(UnitDomains.Surveying, UnitDomains.Agriculture)
+) {
     override val name = "hectare"
     override val symbol = "ha"
 
@@ -185,7 +193,7 @@ object SquareMile : DerivedPhysicalUnit(Mile * Mile) {
  *
  * 英制面积单位，常用于土地测量。 / Imperial unit for area, commonly used in land surveying.
 */
-object Acre : DerivedPhysicalUnit(SquareChain * 10) {
+object Acre : DerivedPhysicalUnit(SquareChain * 10, applicableDomains = setOf(UnitDomains.Surveying, UnitDomains.Agriculture)) {
     override val name = "acre"
     override val symbol = "acre"
 

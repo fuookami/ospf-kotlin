@@ -33,6 +33,14 @@ object Bit : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
+
     /** 比例因子：1（基本单位） / Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
@@ -55,6 +63,14 @@ object Kilobit : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -82,6 +98,14 @@ object Megabit : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -107,6 +131,14 @@ object Gigabit : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -134,6 +166,14 @@ object Terabit : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -159,6 +199,14 @@ object Petabit : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -186,6 +234,14 @@ object Exabit : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology,
+        UnitDomains.Telecommunications
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -212,6 +268,13 @@ object Byte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 比例因子：8 / Scale factor: 8 */
     override val conversionRule = UnitConversionRule.Linear(Scale(8))
 }
@@ -234,6 +297,13 @@ object Kilobyte : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -261,6 +331,13 @@ object Megabyte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -286,6 +363,13 @@ object Gigabyte : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -313,6 +397,13 @@ object Terabyte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -338,6 +429,13 @@ object Petabyte : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -365,6 +463,13 @@ object Exabyte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -390,6 +495,13 @@ object Kibibyte : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
@@ -417,6 +529,13 @@ object Mebibyte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -443,6 +562,13 @@ object Gibibyte : PhysicalUnit() {
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
 
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
+
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous
 
@@ -468,6 +594,13 @@ object Tebibyte : PhysicalUnit() {
 
     /** 对应物理量：信息 / Corresponding quantity: Information */
     override val quantity = Information
+
+    override val affiliations = setOf(UnitAffiliations.IEC)
+
+    override val applicableDomains = setOf(
+        UnitDomains.Computing,
+        UnitDomains.InformationTechnology
+    )
 
     /** 取值域：连续 / Value domain: continuous */
     override val domain = QuantityDomain.Continuous

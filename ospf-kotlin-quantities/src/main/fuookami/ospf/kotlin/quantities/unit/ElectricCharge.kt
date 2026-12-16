@@ -77,6 +77,8 @@ object AmpereHour : DerivedPhysicalUnit(Ampere * Hour) {
     override val symbol = "Ah"
 
     override val quantity = ElectricCharge
+
+    override val affiliations = setOf(UnitAffiliations.Metric)
 }
 
 /**
@@ -90,6 +92,8 @@ object MilliampereHour : DerivedPhysicalUnit(Milliampere * Hour) {
     override val symbol = "mAh"
 
     override val quantity = ElectricCharge
+
+    override val affiliations = setOf(UnitAffiliations.Metric)
 }
 
 /**
@@ -103,6 +107,8 @@ object MicroampereHour : DerivedPhysicalUnit(Microampere * Hour) {
     override val symbol = "µAh"
 
     override val quantity = ElectricCharge
+
+    override val affiliations = setOf(UnitAffiliations.Metric)
 }
 
 /**
@@ -116,6 +122,8 @@ object KiloampereHour : DerivedPhysicalUnit(Kiloampere * Hour) {
     override val symbol = "kAh"
 
     override val quantity = ElectricCharge
+
+    override val affiliations = setOf(UnitAffiliations.Metric)
 }
 
 /**

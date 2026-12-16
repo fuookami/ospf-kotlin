@@ -65,7 +65,10 @@ object MeterPerSecond : DerivedPhysicalUnit(Meter / Second) {
  *
  * 来源：SI 导出速度单位，常用于航天和天文学 / Source: SI derived velocity unit, commonly used in aerospace and astronomy
 */
-object KilometerPerSecond : DerivedPhysicalUnit(Kilometer / Second) {
+object KilometerPerSecond : DerivedPhysicalUnit(
+    Kilometer / Second,
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics, UnitDomains.Aviation)
+) {
     override val name = "kilometer per second"
     override val symbol = "kmps"
 
@@ -84,7 +87,7 @@ object KilometerPerSecond : DerivedPhysicalUnit(Kilometer / Second) {
  *
  * 来源：常用速度单位，广泛用于车辆速度表示 / Source: Common velocity unit, widely used for vehicle speed representation
 */
-object KilometerPerHour : DerivedPhysicalUnit(Kilometer / Hour) {
+object KilometerPerHour : DerivedPhysicalUnit(Kilometer / Hour, setOf(UnitAffiliations.Metric)) {
     override val name = "kilometers per hour"
     override val symbol = "kmph"
 
@@ -102,7 +105,11 @@ object KilometerPerHour : DerivedPhysicalUnit(Kilometer / Hour) {
  *
  * 来源：航空领域常用单位，以恩斯特·马赫命名 / Source: Common unit in aviation, named after Ernst Mach
 */
-object Mach : DerivedPhysicalUnit(MeterPerSecond * 340.3) {
+object Mach : DerivedPhysicalUnit(
+    unit = MeterPerSecond * 340.3,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Aviation)
+) {
     override val name = "mach"
     override val symbol = "ma"
 
@@ -139,7 +146,7 @@ object Knot : DerivedPhysicalUnit(NauticalMile / Hour) {
  *
  * 来源：法国使用的航海速度单位 / Source: Maritime velocity unit used in France
 */
-object FRKnot : DerivedPhysicalUnit(FRNauticalMile / Hour) {
+object FRKnot : DerivedPhysicalUnit(FRNauticalMile / Hour, setOf(UnitAffiliations.Traditional)) {
     override val name = "fr knot"
     override val symbol = "fr.kn"
 
@@ -158,7 +165,7 @@ object FRKnot : DerivedPhysicalUnit(FRNauticalMile / Hour) {
  *
  * 来源：英国使用的航海速度单位 / Source: Maritime velocity unit used in the UK
 */
-object UKKnot : DerivedPhysicalUnit(UKNauticalMile / Hour) {
+object UKKnot : DerivedPhysicalUnit(UKNauticalMile / Hour, setOf(UnitAffiliations.Imperial, UnitAffiliations.Traditional)) {
     override val name = "uk knot"
     override val symbol = "uk.kn"
 
@@ -177,7 +184,7 @@ object UKKnot : DerivedPhysicalUnit(UKNauticalMile / Hour) {
  *
  * 来源：俄罗斯使用的航海速度单位 / Source: Maritime velocity unit used in Russia
 */
-object RUKnot : DerivedPhysicalUnit(RUNauticalMile / Hour) {
+object RUKnot : DerivedPhysicalUnit(RUNauticalMile / Hour, setOf(UnitAffiliations.Traditional)) {
     override val name = "ru knot"
     override val symbol = "ru.kn"
 
@@ -196,7 +203,7 @@ object RUKnot : DerivedPhysicalUnit(RUNauticalMile / Hour) {
  *
  * 来源：美国使用的航海速度单位 / Source: Maritime velocity unit used in the US
 */
-object USKnot : DerivedPhysicalUnit(USNauticalMile / Hour) {
+object USKnot : DerivedPhysicalUnit(USNauticalMile / Hour, setOf(UnitAffiliations.USCustomary, UnitAffiliations.Traditional)) {
     override val name = "us knot"
     override val symbol = "us.kn"
 
@@ -233,7 +240,7 @@ object LightSpeed : DerivedPhysicalUnit(LightSecond / Second) {
  *
  * 来源：英制速度单位 / Source: Imperial velocity unit
 */
-object InchPerSecond : DerivedPhysicalUnit(Inch / Second) {
+object InchPerSecond : DerivedPhysicalUnit(Inch / Second, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
     override val name = "inch per second"
     override val symbol = "ips"
 
@@ -252,7 +259,11 @@ object InchPerSecond : DerivedPhysicalUnit(Inch / Second) {
  *
  * 来源：英制速度单位，常用于美国工程领域 / Source: Imperial velocity unit, commonly used in US engineering
 */
-object FootPerSecond : DerivedPhysicalUnit(Foot / Second) {
+object FootPerSecond : DerivedPhysicalUnit(
+    unit = Foot / Second,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary, UnitAffiliations.FPS),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
     override val name = "foot per second"
     override val symbol = "fps"
 
@@ -271,7 +282,7 @@ object FootPerSecond : DerivedPhysicalUnit(Foot / Second) {
  *
  * 来源：英制速度单位，广泛用于美国和英国的车辆速度表示 / Source: Imperial velocity unit, widely used for vehicle speed in the US and UK
 */
-object MilePerHour : DerivedPhysicalUnit(Mile / Hour) {
+object MilePerHour : DerivedPhysicalUnit(Mile / Hour, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
     override val name = "mile per hour"
     override val symbol = "mph"
 

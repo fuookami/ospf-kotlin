@@ -49,7 +49,10 @@ object CubicMillimeter : DerivedPhysicalUnit(SquareMillimeter * Millimeter) {
  *
  * 来源：SI 导出体积单位，常用于医学和化学 / Source: SI derived volume unit, commonly used in medicine and chemistry
 */
-object CubicCentimeter : DerivedPhysicalUnit(SquareCentimeter * Centimeter) {
+object CubicCentimeter : DerivedPhysicalUnit(
+    SquareCentimeter * Centimeter,
+    applicableDomains = setOf(UnitDomains.Medicine, UnitDomains.Chemistry)
+) {
     override val name = "cubic centimeter"
     override val symbol = "cm3"
 
@@ -105,7 +108,10 @@ object CubicMeter : DerivedPhysicalUnit(SquareMeter * Meter) {
  *
  * 来源：SI 导出体积单位，常用于水资源计量 / Source: SI derived volume unit, commonly used for water resource measurement
 */
-object CubicDecameter : DerivedPhysicalUnit(Decameter * Decameter * Decameter) {
+object CubicDecameter : DerivedPhysicalUnit(
+    Decameter * Decameter * Decameter,
+    applicableDomains = setOf(UnitDomains.Hydrology)
+) {
     override val name = "cubic decameter"
     override val symbol = "dam3"
 
@@ -124,7 +130,10 @@ object CubicDecameter : DerivedPhysicalUnit(Decameter * Decameter * Decameter) {
  *
  * 来源：SI 导出体积单位，常用于水库库容计量 / Source: SI derived volume unit, commonly used for reservoir capacity measurement
 */
-object CubicHectometer : DerivedPhysicalUnit(Hectometer * Hectometer * Hectometer) {
+object CubicHectometer : DerivedPhysicalUnit(
+    Hectometer * Hectometer * Hectometer,
+    applicableDomains = setOf(UnitDomains.Hydrology)
+) {
     override val name = "cubic hectometer"
     override val symbol = "hm3"
 
@@ -143,7 +152,10 @@ object CubicHectometer : DerivedPhysicalUnit(Hectometer * Hectometer * Hectomete
  *
  * 来源：SI 导出体积单位，常用于地质和海洋体积计量 / Source: SI derived volume unit, commonly used for geological and oceanic volume measurement
 */
-object CubicKilometer : DerivedPhysicalUnit(Kilometer * Kilometer * Kilometer) {
+object CubicKilometer : DerivedPhysicalUnit(
+    Kilometer * Kilometer * Kilometer,
+    applicableDomains = setOf(UnitDomains.Geophysics, UnitDomains.Hydrology)
+) {
     override val name = "cubic kilometer"
     override val symbol = "km3"
 
@@ -161,7 +173,7 @@ object CubicKilometer : DerivedPhysicalUnit(Kilometer * Kilometer * Kilometer) {
  *
  * 来源：常用体积单位，广泛用于日常生活和科学 / Source: Common volume unit, widely used in daily life and science
 */
-object Liter : DerivedPhysicalUnit(CubicDecimeter) {
+object Liter : DerivedPhysicalUnit(CubicDecimeter, setOf(UnitAffiliations.Metric, UnitAffiliations.SICompatible)) {
     override val name = "liter"
     override val symbol = "L"
 
@@ -234,7 +246,7 @@ object Centiliter : DerivedPhysicalUnit(Liter * Scale.centi) {
  *
  * 来源：SI 体积单位，常用于医学检验 / Source: SI volume unit, commonly used in medical tests
 */
-object Deciliter : DerivedPhysicalUnit(Liter * Scale.deci) {
+object Deciliter : DerivedPhysicalUnit(Liter * Scale.deci, applicableDomains = setOf(UnitDomains.Medicine)) {
     override val name = "deciliter"
     override val symbol = "dL"
 
@@ -252,7 +264,7 @@ object Deciliter : DerivedPhysicalUnit(Liter * Scale.deci) {
  *
  * 来源：SI 体积单位，常用于酿造业和农业 / Source: SI volume unit, commonly used in brewing and agriculture
 */
-object Hectoliter : DerivedPhysicalUnit(Liter * Scale.hecto) {
+object Hectoliter : DerivedPhysicalUnit(Liter * Scale.hecto, applicableDomains = setOf(UnitDomains.FoodIndustry, UnitDomains.Agriculture)) {
     override val name = "hectoliter"
     override val symbol = "hL"
 
@@ -292,7 +304,10 @@ object CubicInch : DerivedPhysicalUnit(SquareInch * Inch) {
  *
  * 来源：英制体积单位，常用于建筑和工程 / Source: Imperial volume unit, commonly used in construction and engineering
 */
-object CubicFoot : DerivedPhysicalUnit(SquareFoot * Foot) {
+object CubicFoot : DerivedPhysicalUnit(
+    SquareFoot * Foot,
+    applicableDomains = setOf(UnitDomains.Construction, UnitDomains.CivilEngineering)
+) {
     override val name = "cubic foot"
     override val symbol = "cu.ft"
 
@@ -312,7 +327,10 @@ object CubicFoot : DerivedPhysicalUnit(SquareFoot * Foot) {
  *
  * 来源：英制体积单位，常用于建筑材料 / Source: Imperial volume unit, commonly used for construction materials
 */
-object CubicYard : DerivedPhysicalUnit(Yard * Yard * Yard) {
+object CubicYard : DerivedPhysicalUnit(
+    Yard * Yard * Yard,
+    applicableDomains = setOf(UnitDomains.Construction, UnitDomains.CivilEngineering)
+) {
     override val name = "cubic yard"
     override val symbol = "cu.yd"
 
@@ -331,7 +349,7 @@ object CubicYard : DerivedPhysicalUnit(Yard * Yard * Yard) {
  *
  * 来源：英制体积单位 / Source: Imperial volume unit
 */
-object UKFluidOunce : DerivedPhysicalUnit(Milliliter * 28.4130625) {
+object UKFluidOunce : DerivedPhysicalUnit(Milliliter * 28.4130625, setOf(UnitAffiliations.Imperial)) {
     override val name = "uk fluid ounce"
     override val symbol = "uk.fl.oz"
 
@@ -350,7 +368,7 @@ object UKFluidOunce : DerivedPhysicalUnit(Milliliter * 28.4130625) {
  *
  * 来源：美制体积单位 / Source: US customary volume unit
 */
-object USFluidOunce : DerivedPhysicalUnit(Milliliter * 29.5735295625) {
+object USFluidOunce : DerivedPhysicalUnit(Milliliter * 29.5735295625, setOf(UnitAffiliations.USCustomary)) {
     override val name = "us fluid ounce"
     override val symbol = "us.fl.oz"
 
@@ -369,7 +387,7 @@ object USFluidOunce : DerivedPhysicalUnit(Milliliter * 29.5735295625) {
  *
  * 来源：英制体积单位 / Source: Imperial volume unit
 */
-object UKGallon : DerivedPhysicalUnit(Liter * 4.54609) {
+object UKGallon : DerivedPhysicalUnit(Liter * 4.54609, setOf(UnitAffiliations.Imperial)) {
     override val name = "uk gallon"
     override val symbol = "uk.gal"
 
@@ -388,7 +406,7 @@ object UKGallon : DerivedPhysicalUnit(Liter * 4.54609) {
  *
  * 来源：美制体积单位，常用于美国燃油销售 / Source: US customary volume unit, commonly used for fuel sales in the US
 */
-object USGallon : DerivedPhysicalUnit(Liter * 3.78541178) {
+object USGallon : DerivedPhysicalUnit(Liter * 3.78541178, setOf(UnitAffiliations.USCustomary)) {
     override val name = "us gallon"
     override val symbol = "us.gal"
 

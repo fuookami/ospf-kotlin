@@ -75,6 +75,28 @@ UnitSystem (interface)
 └── CGS - Centimeter-Gram-Second (mechanical subset)
 ```
 
+### Unit Affiliation and Domain Tags
+
+Each `PhysicalUnit` exposes two independent tag sets:
+
+- `affiliations: Set<UnitAffiliation>` records unit families such as `Metric`, `SI`, `MKS`, `CGS`, `Imperial`, and `USCustomary`.
+- `applicableDomains: Set<UnitDomainTag>` records common fields of use such as navigation, astronomy, jewelry, and computing.
+
+Tags are descriptive and do not affect conversion or equality. Both tag types accept custom identifiers, and a unit can carry multiple values. An empty set means no affiliation or domain has been recorded, rather than proving that none exists. Scaling, nonzero powers and reciprocals preserve tags; multiplication and division intersect affiliations and union applicable domains. Only `NoneUnit` acts as a neutral element for affiliations, and a zero power returns `NoneUnit`. Named derived units may override inherited tags. `UnitSystem.deriveUnit` combines the participating base units' tags without inferring membership from the system name.
+
+`SICompatible` covers non-SI units accepted for use with SI and their combinations. It does not mean an SI unit. Likewise, a decimal prefix or the ability to convert to SI does not establish SI membership; information units use `IEC` even though this library also selects bit as its standard information unit. Custom identifiers compare by their exact, case-sensitive `id`; namespace local values (for example, `my-org:laboratory`) to avoid collisions.
+
+Systems can limit inherited affiliations using `derivedUnitAffiliations` or `UnitSystemBuilder.withDerivedUnitAffiliations`. The limit intersects with the shared base-unit affiliations; `null` applies no extra restriction and an empty set clears the derived affiliations. Predefined systems set this limit explicitly, so CGS force does not acquire an SI label merely because centimeter and gram also have SI prefixes. Explicitly supplied base and derived units retain their own tags.
+
+Built-in affiliations cover `Metric`, `SI`, `IEC`, `MKS`, `MKSA`, `CGS`, `MTS`, `FPS`, `TechnicalMetric`, `GravitationalMetric`, `Imperial` (British), `USCustomary`, `USSurvey`, `Avoirdupois`, `Troy`, `SICompatible`, `Natural`, `Atomic`, `Planck`, `Stoney`, `Hartree`, `Rydberg`, `Gaussian`, `CGSElectrostatic`, `CGSElectromagnetic`, `HeavisideLorentz`, and `Traditional`. Built-in domains cover nautical and maritime use, navigation, aviation, surveying, geodesy, cartography, astronomy, astrophysics, spaceflight, jewelry, cooking, food, nutrition, agriculture, commerce, information technology, telecommunications, computing, electrical, mechanical and civil engineering, construction, manufacturing, mining, transportation, automotive, chemistry, medicine, pharmacology, meteorology, hydrology, geophysics, physics, laboratory work, optics, photometry, acoustics, energy, thermodynamics, textile, printing, sports, photography, and historical use.
+
+```kotlin
+val isMetric = UnitAffiliations.Metric in Meter.affiliations
+val isNautical = UnitDomains.Nautical in Knot.applicableDomains
+val customAffiliation = UnitAffiliation("my-org:laboratory-standard")
+val customDomain = UnitDomainTag("my-org:quality-control")
+```
+
 
 ## Public API
 
@@ -82,6 +104,7 @@ UnitSystem (interface)
 | --- | --- | --- |
 | `Quantity<V>` | Typed physical quantity with unit and generic value. | stable |
 | `PhysicalUnit` / `UnitSystem` | Unit definitions and unit systems. | stable |
+| `UnitAffiliation` / `UnitDomainTag` | Extensible descriptive tags on physical units. | stable |
 | `FundamentalQuantity` / `DerivedQuantity` | Physical dimension definitions. | stable |
 | `Dimensions` / `QuantityDomain` | Dimension registry and quantity domain. | stable |
 | `SymbolQuantity` / `SymbolDimensionRegistry` | Quantity-aware symbolic helpers. | stable |

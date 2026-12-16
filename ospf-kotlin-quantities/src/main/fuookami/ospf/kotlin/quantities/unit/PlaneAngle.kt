@@ -34,6 +34,8 @@ object Radian : PhysicalUnit() {
     /** 对应物理量：平面角 / Corresponding quantity: PlaneAngle */
     override val quantity = PlaneAngle
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
+
     /** 比例因子：1（基本单位）/ Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
@@ -56,6 +58,8 @@ object Milliradian : DerivedPhysicalUnit(Radian * Scale.milli) {
 
     /** 对应物理量：平面角 / Corresponding quantity: PlaneAngle */
     override val quantity = PlaneAngle
+
+    override val applicableDomains = setOf(UnitDomains.Optics, UnitDomains.Navigation)
 }
 
 /**
@@ -66,7 +70,7 @@ object Milliradian : DerivedPhysicalUnit(Radian * Scale.milli) {
  * 符号 / Symbol: round angle
  * 换算关系 / Conversion: 1 round angle = 2π rad = 360°
 */
-object RoundAngle : DerivedPhysicalUnit(Radian * (FltX.two * FltX.pi)) {
+object RoundAngle : DerivedPhysicalUnit(Radian * (FltX.two * FltX.pi), setOf(UnitAffiliations.Traditional)) {
 
     /** 单位名称：round angle / Unit name: round angle */
     override val name = "round angle"
@@ -86,7 +90,7 @@ object RoundAngle : DerivedPhysicalUnit(Radian * (FltX.two * FltX.pi)) {
  * 符号 / Symbol: right angle
  * 换算关系 / Conversion: 1 right angle = π/2 rad = 90°
 */
-object RightAngle : DerivedPhysicalUnit(Radian / FltX(4.0)) {
+object RightAngle : DerivedPhysicalUnit(Radian / FltX(4.0), setOf(UnitAffiliations.Traditional)) {
 
     /** 单位名称：right angle / Unit name: right angle */
     override val name = "right angle"
@@ -116,6 +120,10 @@ object Degree : DerivedPhysicalUnit(RoundAngle / FltX(360.0)) {
 
     /** 对应物理量：平面角 / Corresponding quantity: PlaneAngle */
     override val quantity = PlaneAngle
+
+    override val affiliations = setOf(UnitAffiliations.SICompatible)
+
+    override val applicableDomains = setOf(UnitDomains.Navigation, UnitDomains.Surveying, UnitDomains.Astronomy)
 }
 
 /**
@@ -176,6 +184,10 @@ object Gradian : DerivedPhysicalUnit(RightAngle / FltX(100.0)) {
 
     /** 对应物理量：平面角 / Corresponding quantity: PlaneAngle */
     override val quantity = PlaneAngle
+
+    override val affiliations = setOf(UnitAffiliations.Metric)
+
+    override val applicableDomains = setOf(UnitDomains.Surveying, UnitDomains.Geodesy)
 }
 
 /** 兼容别名：角分（旧命名）/ Compatibility alias: minute angle */

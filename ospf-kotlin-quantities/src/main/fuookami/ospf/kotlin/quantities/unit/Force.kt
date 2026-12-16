@@ -35,7 +35,11 @@ object Newton : DerivedPhysicalUnit(Kilogram * MeterPerSecondSquared) {
  *
  * 定义：1 kN = 10³ N / Definition: 1 kN = 10³ N
 */
-object Kilonewton : DerivedPhysicalUnit(Newton * Scale.kilo) {
+object Kilonewton : DerivedPhysicalUnit(
+    unit = Newton * Scale.kilo,
+    affiliations = Newton.affiliations + UnitAffiliations.MTS,
+    applicableDomains = setOf(UnitDomains.CivilEngineering)
+) {
     override val name = "kilonewton"
     override val symbol = "kN"
 
@@ -49,7 +53,7 @@ object Kilonewton : DerivedPhysicalUnit(Newton * Scale.kilo) {
  *
  * 定义：1 MN = 10⁶ N / Definition: 1 MN = 10⁶ N
 */
-object Meganewton : DerivedPhysicalUnit(Newton * Scale.mega) {
+object Meganewton : DerivedPhysicalUnit(Newton * Scale.mega, applicableDomains = setOf(UnitDomains.CivilEngineering)) {
     override val name = "meganewton"
     override val symbol = "MN"
 
@@ -64,7 +68,10 @@ object Meganewton : DerivedPhysicalUnit(Newton * Scale.mega) {
  * 定义：1 kgf = 1 kg × 9.80665 m/s² = 9.80665 N
  * Definition: 1 kgf = 1 kg × 9.80665 m/s² = 9.80665 N
 */
-object KilogramForce : DerivedPhysicalUnit(Newton * 9.80665) {
+object KilogramForce : DerivedPhysicalUnit(
+    Newton * 9.80665,
+    setOf(UnitAffiliations.Metric, UnitAffiliations.TechnicalMetric, UnitAffiliations.GravitationalMetric)
+) {
     override val name = "kilogram force"
     override val symbol = "kgf"
 
@@ -92,7 +99,10 @@ object GramForce : DerivedPhysicalUnit(KilogramForce / Scale.kilo) {
  * 定义：1 dyn = 1 g × 1 cm/s² = 10⁻⁵ N
  * Definition: 1 dyn = 1 g × 1 cm/s² = 10⁻⁵ N
 */
-object Dyne : DerivedPhysicalUnit(Gram * CentimeterPerSecondSquared) {
+object Dyne : DerivedPhysicalUnit(
+    Gram * CentimeterPerSecondSquared,
+    setOf(UnitAffiliations.Metric, UnitAffiliations.CGS)
+) {
     override val name = "dyne"
     override val symbol = "dyn"
 
@@ -107,7 +117,10 @@ object Dyne : DerivedPhysicalUnit(Gram * CentimeterPerSecondSquared) {
  * 定义：1 lbf = 4.4482216152605 N
  * Definition: 1 lbf = 4.4482216152605 N
 */
-object PoundForce : DerivedPhysicalUnit(Newton * 4.4482216152605) {
+object PoundForce : DerivedPhysicalUnit(
+    Newton * 4.4482216152605,
+    setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary, UnitAffiliations.FPS)
+) {
     override val name = "pound force"
     override val symbol = "lbf"
 

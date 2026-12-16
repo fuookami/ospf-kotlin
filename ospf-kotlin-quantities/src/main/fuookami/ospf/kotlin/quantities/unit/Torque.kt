@@ -43,7 +43,11 @@ object NewtonMeter : DerivedPhysicalUnit(Newton * Meter) {
  *
  * 来源：工程单位制，常用于机械工程 / Source: Engineering unit system, commonly used in mechanical engineering
 */
-object KilogramForceMeter : DerivedPhysicalUnit(KilogramForce * Meter) {
+object KilogramForceMeter : DerivedPhysicalUnit(
+    unit = KilogramForce * Meter,
+    affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
     override val name = "kilogram meter"
     override val symbol = "kgf·m"
 

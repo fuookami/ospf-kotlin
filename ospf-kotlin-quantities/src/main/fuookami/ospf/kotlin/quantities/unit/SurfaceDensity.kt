@@ -41,7 +41,10 @@ object KilogramPerSquareMeter : DerivedPhysicalUnit(Kilogram / SquareMeter) {
  *
  * 来源：SI 导出单位，常用于纸张、纺织品的表面密度 / Source: SI derived unit, commonly used for paper and textile surface density
 */
-object GramPerSquareMeter : DerivedPhysicalUnit(Gram / SquareMeter) {
+object GramPerSquareMeter : DerivedPhysicalUnit(
+    Gram / SquareMeter,
+    applicableDomains = setOf(UnitDomains.Textile, UnitDomains.Printing)
+) {
     override val name = "gram per square meter"
     override val symbol = "gpm2"
 

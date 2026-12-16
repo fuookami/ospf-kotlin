@@ -14,7 +14,7 @@ import fuookami.ospf.kotlin.quantities.dimension.Bandwidth
  *
  * 定义：1 bit/s = 1 比特 / 秒 / Definition: 1 bit/s = 1 bit / second
 */
-object BitPerSecond : DerivedPhysicalUnit(Bit / Second) {
+object BitPerSecond : DerivedPhysicalUnit(Bit / Second, affiliations = Bit.affiliations) {
     override val name = "bit per second"
     override val symbol = "bit/s"
 
@@ -27,7 +27,7 @@ object BitPerSecond : DerivedPhysicalUnit(Bit / Second) {
  * 定义：1 kbit/s = 10³ bit/s
  * Definition: 1 kbit/s = 10³ bit/s
 */
-object KilobitPerSecond : DerivedPhysicalUnit(Kilobit / Second) {
+object KilobitPerSecond : DerivedPhysicalUnit(Kilobit / Second, affiliations = Kilobit.affiliations) {
     override val name = "kilobit per second"
     override val symbol = "kbit/s"
 
@@ -40,7 +40,7 @@ object KilobitPerSecond : DerivedPhysicalUnit(Kilobit / Second) {
  * 定义：1 Mbit/s = 10⁶ bit/s
  * Definition: 1 Mbit/s = 10⁶ bit/s
 */
-object MegabitPerSecond : DerivedPhysicalUnit(Megabit / Second) {
+object MegabitPerSecond : DerivedPhysicalUnit(Megabit / Second, affiliations = Megabit.affiliations) {
     override val name = "megabit per second"
     override val symbol = "mbit/s"
 
@@ -53,7 +53,7 @@ object MegabitPerSecond : DerivedPhysicalUnit(Megabit / Second) {
  * 定义：1 Gbit/s = 10⁹ bit/s
  * Definition: 1 Gbit/s = 10⁹ bit/s
 */
-object GigabitPerSecond : DerivedPhysicalUnit(Gigabit / Second) {
+object GigabitPerSecond : DerivedPhysicalUnit(Gigabit / Second, affiliations = Gigabit.affiliations) {
     override val name = "gigabit per second"
     override val symbol = "gbit/s"
 
@@ -66,7 +66,7 @@ object GigabitPerSecond : DerivedPhysicalUnit(Gigabit / Second) {
  * 定义：1 Tbit/s = 10¹² bit/s
  * Definition: 1 Tbit/s = 10¹² bit/s
 */
-object TerabitPerSecond : DerivedPhysicalUnit(Terabit / Second) {
+object TerabitPerSecond : DerivedPhysicalUnit(Terabit / Second, affiliations = Terabit.affiliations) {
     override val name = "terabit per second"
     override val symbol = "tbit/s"
 
@@ -79,7 +79,7 @@ object TerabitPerSecond : DerivedPhysicalUnit(Terabit / Second) {
  * 定义：1 Pbit/s = 10¹⁵ bit/s
  * Definition: 1 Pbit/s = 10¹⁵ bit/s
 */
-object PetabitPerSecond : DerivedPhysicalUnit(Petabit / Second) {
+object PetabitPerSecond : DerivedPhysicalUnit(Petabit / Second, affiliations = Petabit.affiliations) {
     override val name = "petabit per second"
     override val symbol = "pbit/s"
 
@@ -92,7 +92,7 @@ object PetabitPerSecond : DerivedPhysicalUnit(Petabit / Second) {
  * 定义：1 Ebit/s = 10¹⁸ bit/s
  * Definition: 1 Ebit/s = 10¹⁸ bit/s
 */
-object ExabitPerSecond : DerivedPhysicalUnit(Exabit / Second) {
+object ExabitPerSecond : DerivedPhysicalUnit(Exabit / Second, affiliations = Exabit.affiliations) {
     override val name = "exabit per second"
     override val symbol = "ebit/s"
 
@@ -105,7 +105,7 @@ object ExabitPerSecond : DerivedPhysicalUnit(Exabit / Second) {
  * 定义：1 B/s = 8 bit/s
  * Definition: 1 B/s = 8 bit/s
 */
-object BytePerSecond : DerivedPhysicalUnit(Byte / Second) {
+object BytePerSecond : DerivedPhysicalUnit(Byte / Second, affiliations = Byte.affiliations) {
     override val name = "byte per second"
     override val symbol = "B/s"
 
@@ -118,7 +118,7 @@ object BytePerSecond : DerivedPhysicalUnit(Byte / Second) {
  * 定义：1 KB/s = 10³ B/s = 8000 bit/s
  * Definition: 1 KB/s = 10³ B/s = 8000 bit/s
 */
-object KilobytePerSecond : DerivedPhysicalUnit(Kilobyte / Second) {
+object KilobytePerSecond : DerivedPhysicalUnit(Kilobyte / Second, affiliations = Kilobyte.affiliations) {
     override val name = "kilobyte per second"
     override val symbol = "KB/s"
 
@@ -131,7 +131,7 @@ object KilobytePerSecond : DerivedPhysicalUnit(Kilobyte / Second) {
  * 定义：1 MB/s = 10⁶ B/s
  * Definition: 1 MB/s = 10⁶ B/s
 */
-object MegabytePerSecond : DerivedPhysicalUnit(Megabyte / Second) {
+object MegabytePerSecond : DerivedPhysicalUnit(Megabyte / Second, affiliations = Megabyte.affiliations) {
     override val name = "megabyte per second"
     override val symbol = "MB/s"
 

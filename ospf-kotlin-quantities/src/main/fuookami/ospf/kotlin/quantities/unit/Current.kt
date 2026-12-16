@@ -24,6 +24,11 @@ object Ampere : PhysicalUnit() {
     override val symbol = "A"
 
     override val quantity = Current
+
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.MKSA)
+
+    override val applicableDomains = setOf(UnitDomains.ElectricalEngineering)
+
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
 

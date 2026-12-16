@@ -194,7 +194,9 @@ private fun PhysicalUnit.linearDifferenceUnit(): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(scale),
         name = name?.let { "$it difference" },
         symbol = symbol?.let { "delta($it)" },
-        domain = domain
+        domain = domain,
+        affiliations = affiliations,
+        applicableDomains = applicableDomains
     )
 }
 

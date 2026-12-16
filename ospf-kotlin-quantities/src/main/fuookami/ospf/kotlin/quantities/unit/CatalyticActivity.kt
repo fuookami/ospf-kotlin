@@ -33,6 +33,8 @@ object Katal : DerivedPhysicalUnit(Mole / Second) {
     override val symbol = "kat"
 
     override val quantity = CatalyticActivity
+
+    override val applicableDomains = setOf(UnitDomains.Chemistry, UnitDomains.Medicine)
 }
 
 /**
@@ -94,4 +96,8 @@ object EnzymeUnit : DerivedPhysicalUnit(Katal / FltX(60000000.0)) {
     override val symbol = "U"
 
     override val quantity = CatalyticActivity
+
+    override val affiliations = setOf(UnitAffiliations.Traditional)
+
+    override val applicableDomains = setOf(UnitDomains.Chemistry, UnitDomains.Medicine)
 }

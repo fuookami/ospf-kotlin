@@ -28,6 +28,7 @@ import fuookami.ospf.kotlin.quantities.dimension.QuantityDomain
 import fuookami.ospf.kotlin.quantities.dimension.div
 import fuookami.ospf.kotlin.quantities.dimension.times
 import fuookami.ospf.kotlin.quantities.unit.AnonymousPhysicalUnit
+import fuookami.ospf.kotlin.quantities.unit.NoneUnit
 import fuookami.ospf.kotlin.quantities.unit.PhysicalUnit
 import fuookami.ospf.kotlin.quantities.unit.UnitConversionRule
 
@@ -68,7 +69,13 @@ internal fun productUnit(lhs: PhysicalUnit, rhs: PhysicalUnit): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(
             lhs.scale * rhs.scale
         ),
-        domain = lhs.domain * rhs.domain
+        domain = lhs.domain * rhs.domain,
+        affiliations = when {
+            lhs === NoneUnit -> rhs.affiliations
+            rhs === NoneUnit -> lhs.affiliations
+            else -> lhs.affiliations intersect rhs.affiliations
+        },
+        applicableDomains = lhs.applicableDomains + rhs.applicableDomains
     )
 }
 
@@ -92,7 +99,13 @@ internal fun quotientUnit(lhs: PhysicalUnit, rhs: PhysicalUnit): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(
             lhs.scale / rhs.scale
         ),
-        domain = lhs.domain / rhs.domain
+        domain = lhs.domain / rhs.domain,
+        affiliations = when {
+            lhs === NoneUnit -> rhs.affiliations
+            rhs === NoneUnit -> lhs.affiliations
+            else -> lhs.affiliations intersect rhs.affiliations
+        },
+        applicableDomains = lhs.applicableDomains + rhs.applicableDomains
     )
 }
 
@@ -643,4 +656,3 @@ fun <V : FloatingNumber<V>> quantityMaxOf(lhs: Quantity<V>, rhs: Quantity<V>): Q
         else -> lhs
     }
 }
-

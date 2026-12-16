@@ -44,7 +44,11 @@ object RadianPerSecond : DerivedPhysicalUnit(Radian / Second) {
  *
  * 来源：常用角速度单位，广泛用于工程和导航 / Source: Common angular velocity unit, widely used in engineering and navigation
 */
-object DegreePerSecond : DerivedPhysicalUnit(Degree / Second) {
+object DegreePerSecond : DerivedPhysicalUnit(
+    unit = Degree / Second,
+    affiliations = setOf(UnitAffiliations.SICompatible),
+    applicableDomains = setOf(UnitDomains.Navigation, UnitDomains.MechanicalEngineering)
+) {
     override val name = "degree per second"
     override val symbol = "°/s"
 

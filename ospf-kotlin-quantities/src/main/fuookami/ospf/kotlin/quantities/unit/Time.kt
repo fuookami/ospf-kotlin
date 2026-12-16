@@ -34,6 +34,7 @@ object Second : PhysicalUnit() {
     override val symbol: String = "s"
 
     override val quantity = Time
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.MKS, UnitAffiliations.CGS, UnitAffiliations.MTS)
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
 
@@ -48,7 +49,10 @@ object Second : PhysicalUnit() {
  *
  * 来源：SI 时间单位，常用于计算机科学和高精度计时 / Source: SI time unit, commonly used in computer science and high-precision timing
 */
-object Nanosecond : DerivedPhysicalUnit(Second * Scale.nano) {
+object Nanosecond : DerivedPhysicalUnit(
+    Second * Scale.nano,
+    applicableDomains = setOf(UnitDomains.InformationTechnology, UnitDomains.Computing)
+) {
     override val name: String = "nanosecond"
     override val symbol: String = "ns"
 
@@ -103,7 +107,7 @@ object Millisecond : DerivedPhysicalUnit(Second * Scale.milli) {
  *
  * 来源：常用时间单位 / Source: Common time unit
 */
-object Minute : DerivedPhysicalUnit(Second * 60) {
+object Minute : DerivedPhysicalUnit(Second * 60, setOf(UnitAffiliations.SICompatible)) {
     override val name: String = "minute"
     override val symbol: String = "min"
 
@@ -122,7 +126,7 @@ object Minute : DerivedPhysicalUnit(Second * 60) {
  *
  * 来源：常用时间单位 / Source: Common time unit
 */
-object Hour : DerivedPhysicalUnit(Minute * 60) {
+object Hour : DerivedPhysicalUnit(Minute * 60, setOf(UnitAffiliations.SICompatible)) {
     override val name: String = "hour"
     override val symbol: String = "h"
 
@@ -140,7 +144,7 @@ object Hour : DerivedPhysicalUnit(Minute * 60) {
  *
  * 来源：常用时间单位，基于地球自转周期 / Source: Common time unit, based on Earth's rotation period
 */
-object Day : DerivedPhysicalUnit(Hour * 24) {
+object Day : DerivedPhysicalUnit(Hour * 24, setOf(UnitAffiliations.SICompatible)) {
     override val name: String = "day"
     override val symbol: String = "d"
 
@@ -159,7 +163,7 @@ object Day : DerivedPhysicalUnit(Hour * 24) {
  *
  * 来源：常用时间单位 / Source: Common time unit
 */
-object Week : DerivedPhysicalUnit(Day * 7) {
+object Week : DerivedPhysicalUnit(Day * 7, emptySet()) {
     override val name: String = "week"
     override val symbol: String = "wk"
 
@@ -178,7 +182,11 @@ object Week : DerivedPhysicalUnit(Day * 7) {
  *
  * 来源：儒略年，常用于天文学和科学计算 / Source: Julian year, commonly used in astronomy and scientific calculations
 */
-object Year : DerivedPhysicalUnit(Day * 365.25) {
+object Year : DerivedPhysicalUnit(
+    unit = Day * 365.25,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
     override val name: String = "year"
     override val symbol: String = "yr"
 

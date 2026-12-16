@@ -42,7 +42,7 @@ object Pascal : DerivedPhysicalUnit(Newton / SquareMeter) {
  * 符号 / Symbol: hPa
  * 换算关系 / Conversion: 1 hPa = 100 Pa
 */
-object Hectopascal : DerivedPhysicalUnit(Pascal * Scale.hecto) {
+object Hectopascal : DerivedPhysicalUnit(Pascal * Scale.hecto, applicableDomains = setOf(UnitDomains.Meteorology)) {
 
     /** 单位名称：hectopascal / Unit name: hectopascal */
     override val name = "hectopascal"
@@ -102,7 +102,7 @@ object Megapascal : DerivedPhysicalUnit(Pascal * Scale.mega) {
  * 符号 / Symbol: atm
  * 换算关系 / Conversion: 1 atm = 101325 Pa（精确值）/ 1 atm = 101325 Pa (exact)
 */
-object StandardAtmosphericPressure : DerivedPhysicalUnit(Pascal * 101325) {
+object StandardAtmosphericPressure : DerivedPhysicalUnit(Pascal * 101325, setOf(UnitAffiliations.Traditional)) {
 
     /** 单位名称：standard atmospheric pressure / Unit name: standard atmospheric pressure */
     override val name = "standard atmospheric pressure"
@@ -122,7 +122,7 @@ object StandardAtmosphericPressure : DerivedPhysicalUnit(Pascal * 101325) {
  * 符号 / Symbol: mHg
  * 换算关系 / Conversion: 1 mHg = 0.76 atm = 760 mmHg
 */
-object MeterMercury : DerivedPhysicalUnit(StandardAtmosphericPressure * 0.76) {
+object MeterMercury : DerivedPhysicalUnit(StandardAtmosphericPressure * 0.76, setOf(UnitAffiliations.Traditional)) {
 
     /** 单位名称：meter mercury / Unit name: meter mercury */
     override val name = "meter mercury"
@@ -142,7 +142,11 @@ object MeterMercury : DerivedPhysicalUnit(StandardAtmosphericPressure * 0.76) {
  * 符号 / Symbol: mmHg
  * 换算关系 / Conversion: 1 mmHg = 1/1000 mHg ≈ 133.322 Pa
 */
-object MillimeterMercury : DerivedPhysicalUnit(MeterMercury * Scale.milli) {
+object MillimeterMercury : DerivedPhysicalUnit(
+    unit = MeterMercury * Scale.milli,
+    affiliations = setOf(UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Medicine)
+) {
 
     /** 单位名称：millimeter mercury / Unit name: millimeter mercury */
     override val name = "millimeter mercury"
@@ -162,7 +166,11 @@ object MillimeterMercury : DerivedPhysicalUnit(MeterMercury * Scale.milli) {
  * 符号 / Symbol: inHg
  * 换算关系 / Conversion: 1 inHg ≈ 3386.39 Pa
 */
-object InchOfMercury : DerivedPhysicalUnit(MeterMercury / Meter.to(Inch)!!) {
+object InchOfMercury : DerivedPhysicalUnit(
+    unit = MeterMercury / Meter.to(Inch)!!,
+    affiliations = setOf(UnitAffiliations.USCustomary, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Meteorology)
+) {
 
     /** 单位名称：inch of mercury / Unit name: inch of mercury */
     override val name = "inch of mercury"
@@ -182,7 +190,7 @@ object InchOfMercury : DerivedPhysicalUnit(MeterMercury / Meter.to(Inch)!!) {
  * 符号 / Symbol: bar
  * 换算关系 / Conversion: 1 bar = 10⁵ Pa = 100 kPa
 */
-object Bar : DerivedPhysicalUnit(Pascal * Scale(10, 5)) {
+object Bar : DerivedPhysicalUnit(Pascal * Scale(10, 5), setOf(UnitAffiliations.Metric)) {
 
     /** 单位名称：bar / Unit name: bar */
     override val name = "bar"
@@ -202,7 +210,7 @@ object Bar : DerivedPhysicalUnit(Pascal * Scale(10, 5)) {
  * 符号 / Symbol: mbar
  * 换算关系 / Conversion: 1 mbar = 10⁻³ bar = 100 Pa = 1 hPa
 */
-object Millibar : DerivedPhysicalUnit(Bar * Scale.milli) {
+object Millibar : DerivedPhysicalUnit(Bar * Scale.milli, applicableDomains = setOf(UnitDomains.Meteorology)) {
 
     /** 单位名称：millibar / Unit name: millibar */
     override val name = "millibar"

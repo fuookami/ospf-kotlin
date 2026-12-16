@@ -34,6 +34,8 @@ object Kilohertz : DerivedPhysicalUnit(Hertz * Scale.kilo) {
     override val symbol = "kHz"
 
     override val quantity = Frequency
+
+    override val applicableDomains = setOf(UnitDomains.Telecommunications)
 }
 
 /**
@@ -47,6 +49,8 @@ object Megahertz : DerivedPhysicalUnit(Hertz * Scale.mega) {
     override val symbol = "MHz"
 
     override val quantity = Frequency
+
+    override val applicableDomains = setOf(UnitDomains.Telecommunications)
 }
 
 /**
@@ -60,6 +64,8 @@ object Gigahertz : DerivedPhysicalUnit(Hertz * Scale.giga) {
     override val symbol = "GHz"
 
     override val quantity = Frequency
+
+    override val applicableDomains = setOf(UnitDomains.Telecommunications, UnitDomains.Computing)
 }
 
 /**
@@ -73,4 +79,6 @@ object CyclePerHour : DerivedPhysicalUnit(Hertz * Second.to(Hour)!!) {
     override val symbol = "cph"
 
     override val quantity = Frequency
+
+    override val affiliations = setOf(UnitAffiliations.Traditional)
 }

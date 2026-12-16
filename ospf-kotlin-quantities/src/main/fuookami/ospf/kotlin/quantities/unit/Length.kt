@@ -36,6 +36,8 @@ object Meter : PhysicalUnit() {
     /** 对应物理量：长度 / Corresponding quantity: Length */
     override val quantity = Length
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.MKS, UnitAffiliations.MTS)
+
     /** 比例因子：1（基本单位）/ Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
@@ -128,7 +130,10 @@ object Millimeter : DerivedPhysicalUnit(Meter * Scale.milli) {
  * 符号 / Symbol: cm
  * 换算关系 / Conversion: 1 cm = 10⁻² m
 */
-object Centimeter : DerivedPhysicalUnit(Meter * Scale.centi) {
+object Centimeter : DerivedPhysicalUnit(
+    Meter * Scale.centi,
+    setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.CGS)
+) {
 
     /** 单位名称：centimeter / Unit name: centimeter */
     override val name = "centimeter"
@@ -228,7 +233,11 @@ object Kilometer : DerivedPhysicalUnit(Meter * Scale.kilo) {
  * 符号 / Symbol: nmi
  * 换算关系 / Conversion: 1 nmi = 1.852 km（精确值）/ 1 nmi = 1.852 km (exact)
 */
-object NauticalMile : DerivedPhysicalUnit(Kilometer * 1.852) {
+object NauticalMile : DerivedPhysicalUnit(
+    unit = Kilometer * 1.852,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation, UnitDomains.Aviation)
+) {
 
     /** 单位名称：nautical mile / Unit name: nautical mile */
     override val name = "nautical mile"
@@ -248,7 +257,11 @@ object NauticalMile : DerivedPhysicalUnit(Kilometer * 1.852) {
  * 符号 / Symbol: fr.nmi
  * 换算关系 / Conversion: 1 fr.nmi ≈ 1.85327 km
 */
-object FRNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85327) {
+object FRNauticalMile : DerivedPhysicalUnit(
+    unit = Kilometer * 1.85327,
+    affiliations = setOf(UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation, UnitDomains.Historical)
+) {
 
     /** 单位名称：fra nautical mile / Unit name: fra nautical mile */
     override val name = "fra nautical mile"
@@ -268,7 +281,11 @@ object FRNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85327) {
  * 符号 / Symbol: uk.nmi
  * 换算关系 / Conversion: 1 uk.nmi ≈ 1.85455 km
 */
-object UKNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85455) {
+object UKNauticalMile : DerivedPhysicalUnit(
+    unit = Kilometer * 1.85455,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation, UnitDomains.Historical)
+) {
 
     /** 单位名称：uk nautical mile / Unit name: uk nautical mile */
     override val name = "uk nautical mile"
@@ -288,7 +305,11 @@ object UKNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85455) {
  * 符号 / Symbol: ru.nmi
  * 换算关系 / Conversion: 1 ru.nmi ≈ 1.85578 km
 */
-object RUNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85578) {
+object RUNauticalMile : DerivedPhysicalUnit(
+    unit = Kilometer * 1.85578,
+    affiliations = setOf(UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation, UnitDomains.Historical)
+) {
 
     /** 单位名称：rus nautical mile / Unit name: rus nautical mile */
     override val name = "rus nautical mile"
@@ -308,7 +329,11 @@ object RUNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85578) {
  * 符号 / Symbol: us.nmi
  * 换算关系 / Conversion: 1 us.nmi ≈ 1.85101 km
 */
-object USNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85101) {
+object USNauticalMile : DerivedPhysicalUnit(
+    unit = Kilometer * 1.85101,
+    affiliations = setOf(UnitAffiliations.USCustomary, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation, UnitDomains.Historical)
+) {
 
     /** 单位名称：usa nautical mile / Unit name: usa nautical mile */
     override val name = "usa nautical mile"
@@ -328,7 +353,11 @@ object USNauticalMile : DerivedPhysicalUnit(Kilometer * 1.85101) {
  * 符号 / Symbol: fm
  * 换算关系 / Conversion: 1 fm = 1/1000 nmi = 1.852 m
 */
-object Fathom : DerivedPhysicalUnit(NauticalMile * Scale(10, -3)) {
+object Fathom : DerivedPhysicalUnit(
+    unit = NauticalMile * Scale(10, -3),
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation)
+) {
 
     /** 单位名称：fathom / Unit name: fathom */
     override val name = "fathom"
@@ -348,7 +377,11 @@ object Fathom : DerivedPhysicalUnit(NauticalMile * Scale(10, -3)) {
  * 符号 / Symbol: cab
  * 换算关系 / Conversion: 1 cab = 1/10 nmi = 185.2 m
 */
-object Cable : DerivedPhysicalUnit(NauticalMile * Scale(10, -1)) {
+object Cable : DerivedPhysicalUnit(
+    unit = NauticalMile * Scale(10, -1),
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Nautical, UnitDomains.Maritime, UnitDomains.Navigation)
+) {
 
     /** 单位名称：cable / Unit name: cable */
     override val name = "cable"
@@ -368,7 +401,7 @@ object Cable : DerivedPhysicalUnit(NauticalMile * Scale(10, -1)) {
  * 符号 / Symbol: in
  * 换算关系 / Conversion: 1 in = 2.54 cm（精确值）/ 1 in = 2.54 cm (exact)
 */
-object Inch : DerivedPhysicalUnit(Centimeter * 2.54) {
+object Inch : DerivedPhysicalUnit(Centimeter * 2.54, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
 
     /** 单位名称：inch / Unit name: inch */
     override val name = "inch"
@@ -388,7 +421,7 @@ object Inch : DerivedPhysicalUnit(Centimeter * 2.54) {
  * 符号 / Symbol: ft
  * 换算关系 / Conversion: 1 ft = 12 in = 30.48 cm
 */
-object Foot : DerivedPhysicalUnit(Inch * 12) {
+object Foot : DerivedPhysicalUnit(Inch * 12, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
 
     /** 单位名称：foot / Unit name: foot */
     override val name = "foot"
@@ -408,7 +441,7 @@ object Foot : DerivedPhysicalUnit(Inch * 12) {
  * 符号 / Symbol: yd
  * 换算关系 / Conversion: 1 yd = 3 ft = 0.9144 m
 */
-object Yard : DerivedPhysicalUnit(Foot * 3) {
+object Yard : DerivedPhysicalUnit(Foot * 3, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
 
     /** 单位名称：yard / Unit name: yard */
     override val name = "yard"
@@ -428,7 +461,11 @@ object Yard : DerivedPhysicalUnit(Foot * 3) {
  * 符号 / Symbol: ch
  * 换算关系 / Conversion: 1 ch = 22 yd = 20.1168 m
 */
-object Chain : DerivedPhysicalUnit(Yard * 22) {
+object Chain : DerivedPhysicalUnit(
+    unit = Yard * 22,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary),
+    applicableDomains = setOf(UnitDomains.Surveying)
+) {
 
     /** 单位名称：chain / Unit name: chain */
     override val name = "chain"
@@ -448,7 +485,11 @@ object Chain : DerivedPhysicalUnit(Yard * 22) {
  * 符号 / Symbol: rd
  * 换算关系 / Conversion: 1 rd = 5.0292 m
 */
-object Rod : DerivedPhysicalUnit(Meter * 5.0292) {
+object Rod : DerivedPhysicalUnit(
+    unit = Meter * 5.0292,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary),
+    applicableDomains = setOf(UnitDomains.Surveying, UnitDomains.Geodesy)
+) {
 
     /** 单位名称：rod / Unit name: rod */
     override val name = "rod"
@@ -468,7 +509,7 @@ object Rod : DerivedPhysicalUnit(Meter * 5.0292) {
  * 符号 / Symbol: mi
  * 换算关系 / Conversion: 1 mi = 1760 yd = 1609.344 m
 */
-object Mile : DerivedPhysicalUnit(Yard * 1760) {
+object Mile : DerivedPhysicalUnit(Yard * 1760, setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)) {
 
     /** 单位名称：mile / Unit name: mile */
     override val name = "mile"
@@ -488,7 +529,11 @@ object Mile : DerivedPhysicalUnit(Yard * 1760) {
  * 符号 / Symbol: au
  * 换算关系 / Conversion: 1 au = 149597870700 m（精确值，IAU 2012）/ 1 au = 149597870700 m (exact, IAU 2012)
 */
-object AstronomicalUnit : DerivedPhysicalUnit(Meter * 149597870700.0) {
+object AstronomicalUnit : DerivedPhysicalUnit(
+    unit = Meter * 149597870700.0,
+    affiliations = setOf(UnitAffiliations.SICompatible),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：astronomical unit / Unit name: astronomical unit */
     override val name = "astronomical unit"
@@ -508,7 +553,11 @@ object AstronomicalUnit : DerivedPhysicalUnit(Meter * 149597870700.0) {
  * 符号 / Symbol: lsc
  * 换算关系 / Conversion: 1 lsc = 299792458 m（精确值）/ 1 lsc = 299792458 m (exact)
 */
-object LightSecond : DerivedPhysicalUnit(Meter * 299792458) {
+object LightSecond : DerivedPhysicalUnit(
+    unit = Meter * 299792458,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：light second / Unit name: light second */
     override val name = "light second"
@@ -528,7 +577,11 @@ object LightSecond : DerivedPhysicalUnit(Meter * 299792458) {
  * 符号 / Symbol: lmn
  * 换算关系 / Conversion: 1 lmn = 60 lsc = 17987547480 m
 */
-object LightMinute : DerivedPhysicalUnit(LightSecond * 60) {
+object LightMinute : DerivedPhysicalUnit(
+    unit = LightSecond * 60,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：light minute / Unit name: light minute */
     override val name = "light minute"
@@ -548,7 +601,11 @@ object LightMinute : DerivedPhysicalUnit(LightSecond * 60) {
  * 符号 / Symbol: lhr
  * 换算关系 / Conversion: 1 lhr = 60 lmn = 1079252848800 m
 */
-object LightHour : DerivedPhysicalUnit(LightMinute * 60) {
+object LightHour : DerivedPhysicalUnit(
+    unit = LightMinute * 60,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：light hour / Unit name: light hour */
     override val name = "light hour"
@@ -568,7 +625,11 @@ object LightHour : DerivedPhysicalUnit(LightMinute * 60) {
  * 符号 / Symbol: ldy
  * 换算关系 / Conversion: 1 ldy = 24 lhr = 25902068371200 m
 */
-object LightDay : DerivedPhysicalUnit(LightHour * 24) {
+object LightDay : DerivedPhysicalUnit(
+    unit = LightHour * 24,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：light day / Unit name: light day */
     override val name = "light day"
@@ -588,7 +649,11 @@ object LightDay : DerivedPhysicalUnit(LightHour * 24) {
  * 符号 / Symbol: ly
  * 换算关系 / Conversion: 1 ly = 365.25 ldy ≈ 9.461 × 10¹⁵ m
 */
-object LightYear : DerivedPhysicalUnit(LightDay * 365.25) {
+object LightYear : DerivedPhysicalUnit(
+    unit = LightDay * 365.25,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：light year / Unit name: light year */
     override val name = "light year"
@@ -608,7 +673,11 @@ object LightYear : DerivedPhysicalUnit(LightDay * 365.25) {
  * 符号 / Symbol: pc
  * 换算关系 / Conversion: 1 pc ≈ 3.086 × 10¹⁶ m ≈ 3.26 ly
 */
-object Parsec : DerivedPhysicalUnit(Meter * 30856775814913673.0) {
+object Parsec : DerivedPhysicalUnit(
+    unit = Meter * 30856775814913673.0,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Astronomy, UnitDomains.Astrophysics)
+) {
 
     /** 单位名称：parsec / Unit name: parsec */
     override val name = "parsec"

@@ -10,7 +10,8 @@
  * - [NoneUnit]: 无单位（无量纲）/ No unit (dimensionless)
  * - [QuantityUnit]: 量纲单位（无量纲）/ Quantity unit (dimensionless)
  *
- * 单位是独立的实体，不绑定到特定单位制。 / Units are independent entities, not bound to any specific unit system.
+ * 单位可独立于单位制使用；归属标签仅作描述，不限制转换。
+ * Units can be used independently of a system; affiliation tags are descriptive and do not restrict conversion.
  *
  * 支持的单位运算 / Supported unit operations:
  * - 乘法：单位 × 单位 / Multiplication: unit × unit
@@ -91,7 +92,8 @@ sealed interface UnitConversionRule {
  *
  * 支持单位转换、量纲检查。 / Supports unit conversion and dimension checking.
  *
- * 单位是独立的实体，不绑定到特定单位制。 / Units are independent entities, not bound to any specific unit system.
+ * 单位可独立于单位制使用；归属标签仅作描述，不限制转换。
+ * Units can be used independently of a system; affiliation tags are descriptive and do not restrict conversion.
 */
 abstract class PhysicalUnit {
 
@@ -109,6 +111,12 @@ abstract class PhysicalUnit {
      * 单位量纲 / Unit quantity (dimension)
     */
     abstract val quantity: DerivedQuantity
+
+    /** 单位归属标签 / Unit affiliation tags */
+    open val affiliations: Set<UnitAffiliation> get() = emptySet()
+
+    /** 单位适用领域标签 / Unit applicable-domain tags */
+    open val applicableDomains: Set<UnitDomainTag> get() = emptySet()
 
     /**
      * 单位取值域 / Unit value domain
@@ -262,9 +270,13 @@ abstract class PhysicalUnit {
  * 通过现有单位组合创建的导出单位。 / Derived units created by combining existing units.
  *
  * @param unit 基础单位（用于推导量纲和比例）/ Base unit (for deriving quantity and scale)
+ * @property affiliations 单位归属标签 / Unit affiliation tags
+ * @property applicableDomains 单位适用领域标签 / Unit applicable-domain tags
 */
 abstract class DerivedPhysicalUnit(
     private val unit: PhysicalUnit,
+    override val affiliations: Set<UnitAffiliation> = unit.affiliations,
+    override val applicableDomains: Set<UnitDomainTag> = unit.applicableDomains
 ) : PhysicalUnit() {
     override val quantity by unit::quantity
     override val domain by unit::domain
@@ -276,17 +288,22 @@ abstract class DerivedPhysicalUnit(
  *
  * 用于动态创建的单位实例。 / Used for dynamically created unit instances.
  *
- * @param quantity 单位量纲 / Unit quantity (dimension)
- * @param conversionRule 单位转换规则 / Unit conversion rule
- * @param name 单位名称（可选）/ Unit name (optional)
- * @param symbol 单位符号（可选）/ Unit symbol (optional)
-*/
+ * @property quantity 单位量纲 / Unit quantity (dimension)
+ * @property conversionRule 单位转换规则 / Unit conversion rule
+ * @property name 单位名称（可选）/ Unit name (optional)
+ * @property symbol 单位符号（可选）/ Unit symbol (optional)
+ * @property domain 单位取值域 / Unit value domain
+ * @property affiliations 单位归属标签 / Unit affiliation tags
+ * @property applicableDomains 单位适用领域标签 / Unit applicable-domain tags
+ */
 data class AnonymousPhysicalUnit(
     override val quantity: DerivedQuantity,
     override val conversionRule: UnitConversionRule,
     override val name: String? = null,
     override val symbol: String? = null,
-    override val domain: QuantityDomain = quantity.domain
+    override val domain: QuantityDomain = quantity.domain,
+    override val affiliations: Set<UnitAffiliation> = emptySet(),
+    override val applicableDomains: Set<UnitDomainTag> = emptySet()
 ) : PhysicalUnit() {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -328,15 +345,29 @@ object NoneUnit : PhysicalUnit() {
  *
  * 用于表示无量纲量的单位。 / Unit for representing dimensionless quantities.
  *
- * @param name 单位名称（可选）/ Unit name (optional)
- * @param symbol 单位符号（可选）/ Unit symbol (optional)
+ * @property name 单位名称（可选）/ Unit name (optional)
+ * @property symbol 单位符号（可选）/ Unit symbol (optional)
+ * @property affiliations 单位归属标签 / Unit affiliation tags
+ * @property applicableDomains 单位适用领域标签 / Unit applicable-domain tags
 */
 data class QuantityUnit(
     override val name: String? = null,
-    override val symbol: String? = null
+    override val symbol: String? = null,
+    override val affiliations: Set<UnitAffiliation> = emptySet(),
+    override val applicableDomains: Set<UnitDomainTag> = emptySet()
 ) : PhysicalUnit() {
     override val quantity = DerivedQuantity(emptyList())
     override val conversionRule = UnitConversionRule.Linear(Scale())
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is QuantityUnit) return false
+        return name == other.name && symbol == other.symbol
+    }
+
+    override fun hashCode(): Int {
+        return 31 * (name?.hashCode() ?: 0) + (symbol?.hashCode() ?: 0)
+    }
 }
 
 // ============================================================================
@@ -355,6 +386,22 @@ private fun PhysicalUnit.requireLinearForUnitOperation(operation: String) {
 }
 
 /**
+ * 复合单位只保留共同归属，仅 [NoneUnit] 为归属的中性元素。
+ * Composite units keep shared affiliations; only [NoneUnit] is neutral for affiliations.
+ */
+private fun PhysicalUnit.combinedAffiliations(other: PhysicalUnit): Set<UnitAffiliation> {
+    return when {
+        this === NoneUnit -> other.affiliations
+        other === NoneUnit -> affiliations
+        else -> affiliations intersect other.affiliations
+    }
+}
+
+private fun PhysicalUnit.combinedApplicableDomains(other: PhysicalUnit): Set<UnitDomainTag> {
+    return applicableDomains + other.applicableDomains
+}
+
+/**
  * 单位与整数比例相乘 / Multiply unit by integer scale
  *
  * @param scale 整数比例因子 / Integer scale factor
@@ -365,7 +412,9 @@ operator fun PhysicalUnit.times(scale: Int): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -380,7 +429,9 @@ operator fun PhysicalUnit.div(scale: Int): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -395,7 +446,9 @@ operator fun PhysicalUnit.times(scale: Double): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -410,7 +463,9 @@ operator fun PhysicalUnit.div(scale: Double): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -425,7 +480,9 @@ operator fun PhysicalUnit.times(scale: FltX): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -440,7 +497,9 @@ operator fun PhysicalUnit.div(scale: FltX): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -455,7 +514,9 @@ operator fun PhysicalUnit.times(scale: RtnX): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -470,7 +531,9 @@ operator fun PhysicalUnit.div(scale: RtnX): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -485,7 +548,9 @@ operator fun PhysicalUnit.times(scale: Scale): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * scale),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -500,7 +565,9 @@ operator fun PhysicalUnit.div(scale: Scale): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / scale),
-        domain = this.domain
+        domain = this.domain,
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 
@@ -518,7 +585,9 @@ operator fun PhysicalUnit.times(other: PhysicalUnit): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity * other.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale * other.scale),
-        domain = this.domain * other.domain
+        domain = this.domain * other.domain,
+        affiliations = combinedAffiliations(other),
+        applicableDomains = combinedApplicableDomains(other)
     )
 }
 
@@ -536,7 +605,9 @@ operator fun PhysicalUnit.div(other: PhysicalUnit): PhysicalUnit {
     return AnonymousPhysicalUnit(
         quantity = this.quantity / other.quantity,
         conversionRule = UnitConversionRule.Linear(this.scale / other.scale),
-        domain = this.domain / other.domain
+        domain = this.domain / other.domain,
+        affiliations = combinedAffiliations(other),
+        applicableDomains = combinedApplicableDomains(other)
     )
 }
 
@@ -558,7 +629,9 @@ fun PhysicalUnit.pow(index: Int): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(
             Scale(this.scale.scales.map { (base, exponent) -> base to (exponent * FltX(index.toLong())) })
         ),
-        domain = this.domain.pow(index)
+        domain = this.domain.pow(index),
+        affiliations = this.affiliations,
+        applicableDomains = this.applicableDomains
     )
 }
 

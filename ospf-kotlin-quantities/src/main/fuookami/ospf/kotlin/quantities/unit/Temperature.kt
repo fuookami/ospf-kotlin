@@ -36,6 +36,7 @@ object Kelvin : PhysicalUnit() {
     override val symbol: String = "K"
 
     override val quantity = Temperature
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
 
@@ -58,6 +59,7 @@ object Celsius : PhysicalUnit() {
     override val symbol: String = "°C"
 
     override val quantity = Temperature
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
     override val conversionRule = UnitConversionRule.Affine(
         scale = Scale(),
         offset = FltX(273.15)
@@ -85,6 +87,7 @@ object Fahrenheit : PhysicalUnit() {
     override val symbol: String = "°F"
 
     override val quantity = Temperature
+    override val affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)
     override val conversionRule = UnitConversionRule.Affine(
         scale = fahrenheitLinearScale,
         offset = fahrenheitAffineOffset
@@ -110,6 +113,7 @@ object Rankine : PhysicalUnit() {
     override val symbol: String = "°R"
 
     override val quantity = Temperature
+    override val affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)
     override val conversionRule = UnitConversionRule.Linear(
         scale = fahrenheitLinearScale
     )

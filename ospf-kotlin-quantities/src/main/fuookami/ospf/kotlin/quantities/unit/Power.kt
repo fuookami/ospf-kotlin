@@ -41,7 +41,7 @@ object Watt : DerivedPhysicalUnit(Newton * MeterPerSecond) {
  * 符号 / Symbol: kW
  * 换算关系 / Conversion: 1 kW = 10³ W = 1000 W
 */
-object Kilowatt : DerivedPhysicalUnit(Watt * Scale.kilo) {
+object Kilowatt : DerivedPhysicalUnit(Watt * Scale.kilo, Watt.affiliations + UnitAffiliations.MTS) {
 
     /** 单位名称：kilowatt / Unit name: kilowatt */
     override val name = "kilowatt"
@@ -141,7 +141,11 @@ object NewtonMeterPerSecond : DerivedPhysicalUnit(Watt) {
  * 符号 / Symbol: ps
  * 换算关系 / Conversion: 1 ps = 735 W
 */
-object Horsepower : DerivedPhysicalUnit(Watt * 735) {
+object Horsepower : DerivedPhysicalUnit(
+    unit = Watt * 735,
+    affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
 
     /** 单位名称：horsepower / Unit name: horsepower */
     override val name = "horsepower"
@@ -161,7 +165,11 @@ object Horsepower : DerivedPhysicalUnit(Watt * 735) {
  * 符号 / Symbol: uk.ps
  * 换算关系 / Conversion: 1 hp = 550 ft·lbf/s ≈ 745.7 W
 */
-object UKHorsepower : DerivedPhysicalUnit(Watt * 550) {
+object UKHorsepower : DerivedPhysicalUnit(
+    unit = Watt * 550,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.FPS),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
 
     /** 单位名称：uk horsepower / Unit name: uk horsepower */
     override val name = "uk horsepower"

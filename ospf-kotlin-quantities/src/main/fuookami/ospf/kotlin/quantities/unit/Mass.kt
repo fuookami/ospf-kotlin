@@ -34,6 +34,8 @@ object Kilogram : PhysicalUnit() {
     /** 对应物理量：质量 / Corresponding quantity: Mass */
     override val quantity = Mass
 
+    override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.MKS)
+
     /** 比例因子：1（基本单位）/ Scale factor: 1 (base unit) */
     override val conversionRule = UnitConversionRule.Linear(Scale())
 }
@@ -86,7 +88,11 @@ object Milligram : DerivedPhysicalUnit(Gram * Scale.milli) {
  * 符号 / Symbol: pt
  * 换算关系 / Conversion: 1 pt = 2 mg
 */
-object Point : DerivedPhysicalUnit(Milligram * 2) {
+object Point : DerivedPhysicalUnit(
+    unit = Milligram * 2,
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Jewelry)
+) {
 
     /** 单位名称：point / Unit name: point */
     override val name: String = "point"
@@ -106,7 +112,11 @@ object Point : DerivedPhysicalUnit(Milligram * 2) {
  * 符号 / Symbol: ct
  * 换算关系 / Conversion: 1 ct = 200 mg = 0.2 g
 */
-object Carat : DerivedPhysicalUnit(Point * Scale(10, 2)) {
+object Carat : DerivedPhysicalUnit(
+    unit = Point * Scale(10, 2),
+    affiliations = emptySet(),
+    applicableDomains = setOf(UnitDomains.Jewelry)
+) {
 
     /** 单位名称：carat / Unit name: carat */
     override val name: String = "carat"
@@ -126,7 +136,7 @@ object Carat : DerivedPhysicalUnit(Point * Scale(10, 2)) {
  * 符号 / Symbol: g
  * 换算关系 / Conversion: 1 g = 10⁻³ kg
 */
-object Gram : DerivedPhysicalUnit(Kilogram / Scale.kilo) {
+object Gram : DerivedPhysicalUnit(Kilogram / Scale.kilo, setOf(UnitAffiliations.Metric, UnitAffiliations.SI, UnitAffiliations.CGS)) {
 
     /** 单位名称：gram / Unit name: gram */
     override val name: String = "gram"
@@ -166,7 +176,7 @@ object Hectogram : DerivedPhysicalUnit(Gram * Scale.hecto) {
  * 符号 / Symbol: q
  * 换算关系 / Conversion: 1 q = 100 kg
 */
-object Kintal : DerivedPhysicalUnit(Kilogram * Scale.hecto) {
+object Kintal : DerivedPhysicalUnit(Kilogram * Scale.hecto, setOf(UnitAffiliations.Metric)) {
 
     /** 单位名称：kintal / Unit name: kintal */
     override val name: String = "kintal"
@@ -186,7 +196,7 @@ object Kintal : DerivedPhysicalUnit(Kilogram * Scale.hecto) {
  * 符号 / Symbol: t
  * 换算关系 / Conversion: 1 t = 1000 kg
 */
-object Ton : DerivedPhysicalUnit(Kilogram * Scale.kilo) {
+object Ton : DerivedPhysicalUnit(Kilogram * Scale.kilo, setOf(UnitAffiliations.Metric, UnitAffiliations.MTS, UnitAffiliations.SICompatible)) {
 
     /** 单位名称：ton / Unit name: ton */
     override val name: String = "ton"
@@ -209,7 +219,10 @@ typealias Tonne = Ton
  * 符号 / Symbol: lb
  * 换算关系 / Conversion: 1 lb = 453.59237 g（精确值）/ 1 lb = 453.59237 g (exact)
 */
-object Pound : DerivedPhysicalUnit(Gram * 453.59237) {
+object Pound : DerivedPhysicalUnit(
+    Gram * 453.59237,
+    setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary, UnitAffiliations.Avoirdupois)
+) {
 
     /** 单位名称：pound / Unit name: pound */
     override val name: String = "pound"
@@ -229,7 +242,10 @@ object Pound : DerivedPhysicalUnit(Gram * 453.59237) {
  * 符号 / Symbol: gr
  * 换算关系 / Conversion: 1 gr = 1/7000 lb ≈ 64.79891 mg
 */
-object Gran : DerivedPhysicalUnit(Pound * Scale(7000, -1)) {
+object Gran : DerivedPhysicalUnit(
+    Pound * Scale(7000, -1),
+    setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary, UnitAffiliations.Avoirdupois, UnitAffiliations.Traditional)
+) {
 
     /** 单位名称：gran / Unit name: gran */
     override val name: String = "gran"
@@ -249,7 +265,7 @@ object Gran : DerivedPhysicalUnit(Pound * Scale(7000, -1)) {
  * 符号 / Symbol: lt
  * 换算关系 / Conversion: 1 lt = 2240 lb ≈ 1016.047 kg
 */
-object LongTon : DerivedPhysicalUnit(Pound * 2240) {
+object LongTon : DerivedPhysicalUnit(Pound * 2240, setOf(UnitAffiliations.Imperial)) {
 
     /** 单位名称：long ton / Unit name: long ton */
     override val name: String = "long ton"
@@ -269,7 +285,7 @@ object LongTon : DerivedPhysicalUnit(Pound * 2240) {
  * 符号 / Symbol: st
  * 换算关系 / Conversion: 1 st = 2000 lb ≈ 907.185 kg
 */
-object ShortTon : DerivedPhysicalUnit(Pound * 2000) {
+object ShortTon : DerivedPhysicalUnit(Pound * 2000, setOf(UnitAffiliations.USCustomary)) {
 
     /** 单位名称：short ton / Unit name: short ton */
     override val name: String = "short ton"
@@ -289,7 +305,7 @@ object ShortTon : DerivedPhysicalUnit(Pound * 2000) {
  * 符号 / Symbol: st
  * 换算关系 / Conversion: 1 st = 14 lb ≈ 6.350 kg
 */
-object Stone : DerivedPhysicalUnit(Pound * 14) {
+object Stone : DerivedPhysicalUnit(Pound * 14, setOf(UnitAffiliations.Imperial)) {
 
     /** 单位名称：stone / Unit name: stone */
     override val name: String = "stone"
@@ -329,7 +345,11 @@ object Ounce : DerivedPhysicalUnit(Pound * Scale(2, -4)) {
  * 符号 / Symbol: oz.tr
  * 换算关系 / Conversion: 1 oz.tr = 1/12 lb ≈ 37.80 g
 */
-object TroyOunce : DerivedPhysicalUnit(Pound * Scale(12, -1)) {
+object TroyOunce : DerivedPhysicalUnit(
+    unit = Pound * Scale(12, -1),
+    affiliations = setOf(UnitAffiliations.Troy),
+    applicableDomains = setOf(UnitDomains.Jewelry)
+) {
 
     /** 单位名称：troy ounce / Unit name: troy ounce */
     override val name: String = "ounce"

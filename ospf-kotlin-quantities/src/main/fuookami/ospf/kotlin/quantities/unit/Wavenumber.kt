@@ -28,4 +28,6 @@ object ReciprocalMeter : DerivedPhysicalUnit(Meter.reciprocal()) {
     override val symbol = "1/m"
 
     override val quantity = WaveNumber
+
+    override val applicableDomains = setOf(UnitDomains.Optics, UnitDomains.Chemistry)
 }
