@@ -29,6 +29,11 @@ private val fahrenheitAffineOffset = FltX(273.15) - FltX(32L) * fahrenheitLinear
  * 定义：热力学温度的基本单位，水的三相点热力学温度的 1/273.16 / Definition: Base unit of thermodynamic temperature, 1/273.16 of the thermodynamic temperature
  * of the triple point of water
  *
+ * 温度点/温差：开尔文是线性换算（比例 1、无偏移），但表示温度**点**，`isPoint = true`；
+ * 温差请使用 [DeltaKelvin]（同一比例、`isPoint = false` 的独立单位）。
+ * Point role: kelvin converts linearly (scale 1, no offset) but denotes an absolute temperature **point**,
+ * so `isPoint = true`; use [DeltaKelvin] (same scale, `isPoint = false`, a separate unit) for temperature differences.
+ *
  * 来源：SI 七个基本单位之一 / Source: One of the seven SI base units
 */
 object Kelvin : PhysicalUnit() {
@@ -38,6 +43,7 @@ object Kelvin : PhysicalUnit() {
     override val quantity = Temperature
     override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
     override val conversionRule = UnitConversionRule.Linear(Scale())
+    override val isPoint: Boolean = true
 }
 
 /**
@@ -52,6 +58,9 @@ object Kelvin : PhysicalUnit() {
  *
  * 转换规则：仿射转换，offset = 273.15 / Conversion rule: Affine conversion, offset = 273.15
  *
+ * 精确偏移量 5463/20（= 273.15）供整数物理量换算使用，保证 °C 与 °F 之间的整数结果精确。
+ * The exact offset 5463/20 (= 273.15) serves integer quantity conversion so integer results across °C and °F stay exact.
+ *
  * 来源：常用温度单位，基于水的冰点（0°C）和沸点（100°C） / Source: Common temperature unit, based on water's freezing point (0°C) and boiling point (100°C)
 */
 object Celsius : PhysicalUnit() {
@@ -62,7 +71,8 @@ object Celsius : PhysicalUnit() {
     override val affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.SI)
     override val conversionRule = UnitConversionRule.Affine(
         scale = Scale(),
-        offset = FltX(273.15)
+        offset = FltX(273.15),
+        exactOffset = RtnX(5463, 20)
     )
 }
 
@@ -80,6 +90,9 @@ object Celsius : PhysicalUnit() {
  * (标准单位值 = °F × 5/9 + 255.372222...，即 °F × 5/9 + (273.15 - 32 × 5/9)) / Conversion rule: Affine conversion, scale = 5/9 (relative to K), offset = 255.372222...
  * (standard = °F × 5/9 + 255.372222..., i.e., °F × 5/9 + (273.15 - 32 × 5/9))
  *
+ * 精确偏移量 45967/180（= 273.15 − 32 × 5/9）供整数物理量换算使用。
+ * The exact offset 45967/180 (= 273.15 - 32 × 5/9) serves integer quantity conversion.
+ *
  * 来源：常用温度单位，主要使用于美国 / Source: Common temperature unit, primarily used in the United States
 */
 object Fahrenheit : PhysicalUnit() {
@@ -90,7 +103,8 @@ object Fahrenheit : PhysicalUnit() {
     override val affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.USCustomary)
     override val conversionRule = UnitConversionRule.Affine(
         scale = fahrenheitLinearScale,
-        offset = fahrenheitAffineOffset
+        offset = fahrenheitAffineOffset,
+        exactOffset = RtnX(45967, 180)
     )
 }
 
@@ -106,6 +120,11 @@ object Fahrenheit : PhysicalUnit() {
  *
  * 转换规则：线性转换，scale = 5/9（相对于 K） / Conversion rule: Linear conversion, scale = 5/9 (relative to K)
  *
+ * 温度点/温差：兰氏度是线性换算的绝对温标**点**，`isPoint = true`；
+ * 温差请使用 [DeltaRankine]（同一比例、`isPoint = false` 的独立单位）。
+ * Point role: rankine is a linearly converted absolute-scale **point**, `isPoint = true`;
+ * use [DeltaRankine] (same scale, `isPoint = false`, a separate unit) for temperature differences.
+ *
  * 来源：热力学温度单位，华氏温标的绝对温标 / Source: Thermodynamic temperature unit, absolute scale of Fahrenheit
 */
 object Rankine : PhysicalUnit() {
@@ -117,4 +136,57 @@ object Rankine : PhysicalUnit() {
     override val conversionRule = UnitConversionRule.Linear(
         scale = fahrenheitLinearScale
     )
+    override val isPoint: Boolean = true
 }
+
+/**
+ * 开尔文温差 / Kelvin temperature difference
+ *
+ * [Kelvin] 是温度点，因此 [linearDifferenceUnit] 会去掉点的角色，产生**独立**的线性温差单位：
+ * 名称 `kelvin difference`、符号 `delta(K)`，比例仍为 1，`isPoint = false`。
+ * [Kelvin] denotes a temperature point, so [linearDifferenceUnit] drops the point role and yields a **separate**
+ * linear difference unit: name `kelvin difference`, symbol `delta(K)`, scale 1 and `isPoint = false`.
+ *
+ * 温度点与温差禁止互转、互比较，必须显式选用其一。 / Temperature points and differences never convert or compare to each other.
+*/
+val DeltaKelvin: PhysicalUnit = Kelvin.linearDifferenceUnit()
+
+/**
+ * 摄氏度温差 / Celsius temperature difference
+ *
+ * 名称：摄氏度温差 / Name: celsius difference
+ *
+ * 符号：delta(°C) / Symbol: delta(°C)
+ *
+ * 定义：摄氏度的线性差值单位；1 delta(°C) = 1 K，用于表达温差。
+ * Definition: Linear difference unit of Celsius; 1 delta(°C) = 1 K, used to express temperature differences.
+ *
+ * 来源：由 [linearDifferenceUnit] 从 [Celsius] 导出 / Source: Derived from [Celsius] via [linearDifferenceUnit]
+*/
+val DeltaCelsius: PhysicalUnit = Celsius.linearDifferenceUnit()
+
+/**
+ * 华氏度温差 / Fahrenheit temperature difference
+ *
+ * 名称：华氏度温差 / Name: fahrenheit difference
+ *
+ * 符号：delta(°F) / Symbol: delta(°F)
+ *
+ * 定义：华氏度的线性差值单位；1 delta(°F) = 5/9 K，用于表达温差。
+ * Definition: Linear difference unit of Fahrenheit; 1 delta(°F) = 5/9 K, used to express temperature differences.
+ *
+ * 来源：由 [linearDifferenceUnit] 从 [Fahrenheit] 导出 / Source: Derived from [Fahrenheit] via [linearDifferenceUnit]
+*/
+val DeltaFahrenheit: PhysicalUnit = Fahrenheit.linearDifferenceUnit()
+
+/**
+ * 兰氏度温差 / Rankine temperature difference
+ *
+ * [Rankine] 是温度点，因此 [linearDifferenceUnit] 会去掉点的角色，产生**独立**的线性温差单位：
+ * 名称 `rankine difference`、符号 `delta(°R)`，比例仍为 5/9，`isPoint = false`。
+ * [Rankine] denotes a temperature point, so [linearDifferenceUnit] drops the point role and yields a **separate**
+ * linear difference unit: name `rankine difference`, symbol `delta(°R)`, scale 5/9 and `isPoint = false`.
+ *
+ * 温度点与温差禁止互转、互比较，必须显式选用其一。 / Temperature points and differences never convert or compare to each other.
+*/
+val DeltaRankine: PhysicalUnit = Rankine.linearDifferenceUnit()

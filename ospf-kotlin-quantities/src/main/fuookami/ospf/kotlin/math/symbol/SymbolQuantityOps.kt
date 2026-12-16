@@ -33,6 +33,23 @@ import fuookami.ospf.kotlin.utils.functional.Ret
 // ============================================================================
 
 /**
+ * 检查符号物理量能否按比例换算 / Check whether a symbol quantity may be converted by a pure scale factor
+ *
+ * 温度点不能乘以比例因子（会把温标零点整体平移），因此点单位一律拒绝符号换算。
+ * A temperature point must not be multiplied by a scale factor (that would shift the scale origin), so point units
+ * always reject symbol conversion.
+ *
+ * @param source 源单位 / Source unit
+ * @param target 目标单位 / Target unit
+ * @return 可以换算返回 true / True when conversion is allowed
+ */
+private fun symbolConversionAllowed(source: PhysicalUnit, target: PhysicalUnit): Boolean {
+    if (source.isPoint || target.isPoint) return false
+    if (source.quantity != target.quantity) return false
+    return source.to(target) != null
+}
+
+/**
  * 线性多项式物理量的单位转换 (Flt64) / Unit conversion for linear polynomial quantities (Flt64)
  *
  * 示例 / Example:
@@ -42,12 +59,12 @@ import fuookami.ospf.kotlin.utils.functional.Ret
  * ```
  *
  * @param unit 目标单位 / Target unit
- * @return 转换后的物理量，或 null 如果量纲不匹配 / Converted quantity, or null if dimensions don't match
+ * @return 转换后的物理量，或 null 如果量纲不匹配或为温度点 / Converted quantity, or null on dimension mismatch or point units
 */
 @JvmName("convertQuantityLinearFlt64")
 fun Quantity<LinearPolynomial<Flt64>>.to(unit: PhysicalUnit): Quantity<LinearPolynomial<Flt64>>? {
     if (this.unit == unit) return this
-    if (!this.unit.sameDimension(unit)) return null
+    if (!symbolConversionAllowed(this.unit, unit)) return null
 
     val factor = this.unit.to(unit)?.value ?: return null
     val factorFlt64 = factor.toFlt64()
@@ -72,7 +89,7 @@ fun Quantity<LinearPolynomial<Flt64>>.to(unit: PhysicalUnit): Quantity<LinearPol
 @JvmName("convertQuantityLinearFltX")
 fun Quantity<LinearPolynomial<FltX>>.to(unit: PhysicalUnit): Quantity<LinearPolynomial<FltX>>? {
     if (this.unit == unit) return this
-    if (!this.unit.sameDimension(unit)) return null
+    if (!symbolConversionAllowed(this.unit, unit)) return null
 
     val factor = this.unit.to(unit)?.value ?: return null
     val factorFltX = factor.toFltX()
@@ -103,7 +120,7 @@ fun Quantity<LinearPolynomial<FltX>>.to(unit: PhysicalUnit): Quantity<LinearPoly
 @JvmName("convertQuantityQuadraticFlt64")
 fun Quantity<QuadraticPolynomial<Flt64>>.to(unit: PhysicalUnit): Quantity<QuadraticPolynomial<Flt64>>? {
     if (this.unit == unit) return this
-    if (!this.unit.sameDimension(unit)) return null
+    if (!symbolConversionAllowed(this.unit, unit)) return null
 
     val factor = this.unit.to(unit)?.value ?: return null
     val factorFlt64 = factor.toFlt64()
@@ -132,7 +149,7 @@ fun Quantity<QuadraticPolynomial<Flt64>>.to(unit: PhysicalUnit): Quantity<Quadra
 @JvmName("convertQuantityCanonicalFlt64")
 fun Quantity<CanonicalPolynomial<Flt64>>.to(unit: PhysicalUnit): Quantity<CanonicalPolynomial<Flt64>>? {
     if (this.unit == unit) return this
-    if (!this.unit.sameDimension(unit)) return null
+    if (!symbolConversionAllowed(this.unit, unit)) return null
 
     val factor = this.unit.to(unit)?.value ?: return null
     val factorFlt64 = factor.toFlt64()
@@ -167,6 +184,16 @@ private fun <P> Quantity<P>.convertSymbolQuantityOperandSafe(
             ErrorCode.IllegalArgument,
             "物理量量纲不匹配，无法执行$operation：期望 ${this.unit.quantity.dimensionSymbol()}，实际 ${other.unit.quantity.dimensionSymbol()}。 / " +
                     "Quantity dimension mismatch for $operation: expected ${this.unit.quantity.dimensionSymbol()}, got ${other.unit.quantity.dimensionSymbol()}."
+        )
+    }
+
+    // 温度点不能参与符号加减：点 + 点没有物理意义，点与温差也不能混算。
+    // Temperature points cannot take part in symbol addition or subtraction: point + point is meaningless and a
+    // point must not mix with a difference.
+    if (this.unit.isPoint || other.unit.isPoint) {
+        return Failed(
+            ErrorCode.IllegalArgument,
+            "温度点不支持符号物理量$operation。 / Temperature points do not support symbol quantity $operation."
         )
     }
 

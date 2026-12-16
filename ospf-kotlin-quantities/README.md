@@ -97,6 +97,54 @@ val customAffiliation = UnitAffiliation("my-org:laboratory-standard")
 val customDomain = UnitDomainTag("my-org:quality-control")
 ```
 
+### Temperature Differences
+
+`PhysicalUnit.isPoint` identifies measurement points separately from `isAffine`; it defaults to `isAffine`. `Celsius` and `Fahrenheit` are affine points. `Kelvin` and `Rankine` have linear conversion rules, but explicitly remain absolute temperature points. Use `DeltaKelvin`, `DeltaCelsius`, `DeltaFahrenheit` and `DeltaRankine` for intervals. These are separate, non-point linear units with symbols `delta(K)`, `delta(°C)`, `delta(°F)` and `delta(°R)`.
+
+`PhysicalUnit.linearDifferenceUnit()` removes an affine offset or drops a linear point role, while preserving the scale, quantity, value domain and both tag sets. It returns an already-linear difference unit unchanged. Each point converts only to another point, and each difference only to another difference. This role check also applies to comparisons. `toStandardUnit(SI)` maps temperature points to `Kelvin` and differences to `DeltaKelvin`. `pow(1)` returns the original unit and preserves its role; `pow(0)` returns `NoneUnit`.
+
+For `Flt64`, `FltX`, `Int64`, `UInt64` and `IntX`, quantity addition and subtraction follow these rules:
+
+| Operation | Result |
+| --- | --- |
+| point − point | difference in the left operand's scale |
+| point ± difference, difference + point | point in the point operand's unit |
+| difference ± difference | difference |
+| point + point, difference − point | failed (`null` or `Failed`) |
+
+Integer conversion and arithmetic use exact rational scales and offsets, without a floating-point round trip. The conversion or arithmetic succeeds only when the result is an exactly representable integer; fractional results and `Int64`/`UInt64` overflow fail. Scale exponents outside `[-64, 64]` or factors that cannot be represented exactly also fail. The Celsius and Fahrenheit offsets are represented exactly as `5463/20` and `45967/180`, so `0 °C → 32 °F` and `100 °C → 212 °F` succeed. `100 cm eq 1 m` now compares equal. Integer ordering compares exact standard-unit values directly, without requiring an intermediate integer conversion.
+
+```kotlin
+val thirty = Flt64(30.0) * Celsius
+val ten = Flt64(10.0) * Celsius
+val difference = (thirty - ten)!!        // 20 delta(°C)
+
+val hundred = Flt64(100.0) * Celsius
+val freezing = Flt64(32.0) * Fahrenheit
+val same = (hundred - freezing)!!         // 100 delta(°C)
+
+val kelvinPoint = Flt64(300.0) * Kelvin
+val kelvinDifference = Flt64(20.0) * DeltaKelvin
+val standardDifference = kelvinDifference.toStandardUnit(UnitSystem.SI) // 20 delta(K)
+// kelvinPoint.to(DeltaKelvin) returns null: a point is not an interval.
+```
+
+Quantity multiplication, division, scalar scaling and negation retain their existing signatures and affine-unit restrictions. They are not all point-role-aware; in particular, linear Kelvin/Rankine point quantities still pass the unit-level affine check. Use these operations only with differences where point semantics matter.
+
+### Unit Conventions Shared with the C# Port
+
+Both ports use one horsepower and one Mach convention:
+
+| Unit | Value | Symbol |
+| --- | --- | --- |
+| `Horsepower` | mechanical, 745.69987158 W | `hp` |
+| `MetricHorsepower` | 735.49875 W | `PS` |
+| `UKHorsepower` | alias of the mechanical `Horsepower` | `hp` |
+| `Mach` | 340.3 m/s | `Ma` |
+
+Kotlin's previous `Horsepower` value of 735 W is now 745.69987158 W; use `MetricHorsepower` for metric horsepower. The previous `UKHorsepower` value of 550 W is corrected to 550 ft·lbf/s = 745.69987158 W. `UKHorsepower` remains an object with the same definition, name, symbol and tags as `Horsepower`. Callers relying on the previous numbers or symbols must account for these changes.
+
+Temperatures use the `°C`, `°F` and `°R` symbols in both ports.
 
 ## Public API
 
@@ -161,10 +209,12 @@ val pascals = Flt64(101325.0) * Pascal
 val atmospheres = pascals.to(Atmosphere)  // 1.0 atm
 val bars = pascals.to(Bar)               // 1.01325 bar
 
-// Integer quantity conversion (returns null for non-integer factors)
+// Integer quantity conversion succeeds when the exact result is an integer
 val intMeters = Int64(1000) * Meter
 val intKilometers = intMeters.to(Kilometer)  // 1 km (Ok)
-val intFeet = intMeters.to(Foot)             // null (non-integer factor)
+val intFeet = intMeters.to(Foot)             // null (non-integer result)
+val centimeters = Int64(100) * Centimeter
+val oneMeter = centimeters.to(Meter)          // 1 m (Ok)
 ```
 
 ### Duration Interoperability
@@ -281,7 +331,7 @@ when (result) {
 |---------|-------------|-------|
 | Unit conversion | Cached conversion factors | Reduces repeated calculations |
 | Dimension analysis | Lazy evaluation | Only computed when needed |
-| Integer conversion | Early null return | Fast path for non-integer factors |
+| Integer conversion | Exact rational conversion | Fractional or out-of-range results return null |
 | Unit system | ConcurrentHashMap | Thread-safe singleton |
 
 ## Testing

@@ -97,6 +97,55 @@ val customAffiliation = UnitAffiliation("my-org:laboratory-standard")
 val customDomain = UnitDomainTag("my-org:quality-control")
 ```
 
+### 温差单位
+
+`PhysicalUnit.isPoint` 将测量点角色与 `isAffine` 分开，默认值跟随 `isAffine`。`Celsius` 和 `Fahrenheit` 是仿射点；`Kelvin` 与 `Rankine` 的换算规则虽然是线性的，仍显式表示绝对温度点。温差请使用 `DeltaKelvin`、`DeltaCelsius`、`DeltaFahrenheit` 和 `DeltaRankine`。它们是独立的非点线性单位，符号分别为 `delta(K)`、`delta(°C)`、`delta(°F)` 和 `delta(°R)`。
+
+`PhysicalUnit.linearDifferenceUnit()` 会去掉仿射偏移或线性点角色，同时保留比例、量纲、取值域和两组标签；已经是线性差值单位的入参原样返回。点只能换算成点，差值只能换算成差值；比较也会检查角色。`toStandardUnit(SI)` 会把温度点映射到 `Kelvin`，把温差映射到 `DeltaKelvin`。`pow(1)` 返回原单位并保留角色；`pow(0)` 返回 `NoneUnit`。
+
+`Flt64`、`FltX`、`Int64`、`UInt64` 和 `IntX` 的物理量加减遵循以下规则：
+
+| 运算 | 结果 |
+| --- | --- |
+| 点 − 点 | 使用左操作数比例的差值单位 |
+| 点 ± 差值、差值 + 点 | 使用点操作数单位的点 |
+| 差值 ± 差值 | 差值 |
+| 点 + 点、差值 − 点 | 失败（返回 `null` 或 `Failed`） |
+
+整数换算和运算使用精确有理比例与偏移，不经过浮点中转。结果恰好是可表示的整数时才成功；非整数结果以及 `Int64`/`UInt64` 溢出会失败。比例指数超出 `[-64, 64]` 或比例因子无法精确表示时也会失败。摄氏和华氏偏移分别精确表示为 `5463/20` 与 `45967/180`，因此 `0 °C → 32 °F` 和 `100 °C → 212 °F` 都能成功。`100 cm eq 1 m` 现在为 true。整数序比较直接比较标准单位下的精确值，不要求先换算成另一个整数单位。
+
+```kotlin
+val thirty = Flt64(30.0) * Celsius
+val ten = Flt64(10.0) * Celsius
+val difference = (thirty - ten)!!        // 20 delta(°C)
+
+val hundred = Flt64(100.0) * Celsius
+val freezing = Flt64(32.0) * Fahrenheit
+val same = (hundred - freezing)!!         // 100 delta(°C)
+
+val kelvinPoint = Flt64(300.0) * Kelvin
+val kelvinDifference = Flt64(20.0) * DeltaKelvin
+val standardDifference = kelvinDifference.toStandardUnit(UnitSystem.SI) // 20 delta(K)
+// kelvinPoint.to(DeltaKelvin) 返回 null：温度点不能作为温差。
+```
+
+物理量乘除、标量缩放和取负保留现有签名及仿射单位限制，尚未全部感知点角色。尤其线性的 Kelvin/Rankine 温度点仍会通过单位层的仿射检查；需要温度点语义时，应只对温差使用这些运算。
+
+### 与 C# 移植版统一的单位约定
+
+两边采用同一套马力与马赫约定：
+
+| 单位 | 数值 | 符号 |
+| --- | --- | --- |
+| `Horsepower` | 机械马力，745.69987158 W | `hp` |
+| `MetricHorsepower` | 735.49875 W | `PS` |
+| `UKHorsepower` | 机械 `Horsepower` 的别名 | `hp` |
+| `Mach` | 340.3 m/s | `Ma` |
+
+Kotlin 的 `Horsepower` 已从原来的 735 W 改为 745.69987158 W；公制马力请使用 `MetricHorsepower`。`UKHorsepower` 已从原来的 550 W 修正为 550 ft·lbf/s = 745.69987158 W，仍保留 object 入口，定义、名称、符号和标签与 `Horsepower` 相同。依赖旧数值或旧符号的调用方需要考虑这些变化。
+
+两边的温度符号统一写作 `°C`、`°F`、`°R`。
+
 ## 核心功能
 
 ### 物理量创建与运算
@@ -149,10 +198,12 @@ val pascals = Flt64(101325.0) * Pascal
 val atmospheres = pascals.to(Atmosphere)  // 1.0 atm
 val bars = pascals.to(Bar)               // 1.01325 bar
 
-// 整数物理量转换（非整数因子返回 null）
+// 精确结果为整数时，整数物理量转换成功
 val intMeters = Int64(1000) * Meter
 val intKilometers = intMeters.to(Kilometer)  // 1 km（成功）
-val intFeet = intMeters.to(Foot)             // null（非整数因子）
+val intFeet = intMeters.to(Foot)             // null（结果不是整数）
+val centimeters = Int64(100) * Centimeter
+val oneMeter = centimeters.to(Meter)          // 1 m（成功）
 ```
 
 ### Duration 互操作
@@ -269,7 +320,7 @@ when (result) {
 |------|---------|------|
 | 单位转换 | 缓存转换因子 | 减少重复计算 |
 | 量纲分析 | 延迟求值 | 仅在需要时计算 |
-| 整数转换 | 提前返回 null | 非整数因子快速路径 |
+| 整数转换 | 精确有理数换算 | 非整数或越界结果返回 null |
 | 单位系统 | ConcurrentHashMap | 线程安全单例 |
 
 ## 测试

@@ -135,6 +135,8 @@ private fun quantityOperationFailureMessage(lhs: PhysicalUnit, rhs: PhysicalUnit
     return if (lhs.quantity != rhs.quantity) {
         "物理量量纲不匹配，无法执行$operation：期望 ${lhs.quantity.dimensionSymbol()}，实际 ${rhs.quantity.dimensionSymbol()}。 / " +
                 "Quantity dimension mismatch for $operation: expected ${lhs.quantity.dimensionSymbol()}, got ${rhs.quantity.dimensionSymbol()}."
+    } else if (lhs.isPoint != rhs.isPoint) {
+        "物理量温度点/温差角色不匹配，无法执行$operation。 / Quantity point/difference role mismatch for $operation."
     } else if (lhs.isAffine || rhs.isAffine) {
         "仿射单位不支持此物理量$operation。 / Affine units are not supported for quantity $operation."
     } else {
@@ -182,22 +184,333 @@ private fun PhysicalUnit.convertLinearDifferenceValue(value: FltX, unit: Physica
     return value * sourceScale / targetScale
 }
 
+// ============================================================================
+// 精确有理换算 / Exact rational conversion
+// 整数物理量不允许经过浮点中转，比例、偏移与结果都用精确有理数计算。
+// Integer quantities never go through floating point: scales, offsets and results are exact rationals.
+// ============================================================================
+
+/** 精确比例指数上限，超出后精确幂次代价过大 / Upper bound of exact scale exponents; beyond it exact powers cost too much */
+private const val MaxExactScaleExponent = 64
+
+/** 无符号 64 位上界 / Upper bound of unsigned 64-bit integers */
+private val UInt64MaxBigInteger: BigInteger = BigInteger("18446744073709551615")
+
+private val Int64MaxBigInteger: BigInteger = BigInteger.valueOf(Long.MAX_VALUE)
+
+private val Int64MinBigInteger: BigInteger = BigInteger.valueOf(Long.MIN_VALUE)
+
 /**
- * 获取仿射单位的线性差值单位 / Get the linear difference unit of an affine unit
+ * 把有限小数精确展开为有理数 / Expand a finite decimal into an exact rational
  *
- * @return 线性差值单位 / Linear difference unit
-*/
-private fun PhysicalUnit.linearDifferenceUnit(): PhysicalUnit {
-    if (!isAffine) return this
-    return AnonymousPhysicalUnit(
-        quantity = quantity,
-        conversionRule = UnitConversionRule.Linear(scale),
-        name = name?.let { "$it difference" },
-        symbol = symbol?.let { "delta($it)" },
-        domain = domain,
-        affiliations = affiliations,
-        applicableDomains = applicableDomains
-    )
+ * FltX 内部是 BigDecimal，因此总能精确表示为有理数。 / FltX wraps a BigDecimal, so it always has an exact rational value.
+ *
+ * @return 精确有理数，无法构造时返回 null / Exact rational, or null when it cannot be constructed
+ */
+private fun BigDecimal.exactRationalOrNull(): RtnX? {
+    val unscaled = unscaledValue()
+    return if (scale() >= 0) {
+        RtnX.ofOrNull(
+            num = IntX(unscaled.toString()),
+            den = IntX(BigInteger.TEN.pow(scale()).toString())
+        )
+    } else {
+        RtnX.ofOrNull(
+            num = IntX(unscaled.multiply(BigInteger.TEN.pow(-scale())).toString()),
+            den = IntX.one
+        )
+    }
+}
+
+/**
+ * 把单位比例折叠为精确有理数 / Fold the unit scale into an exact rational
+ *
+ * 逐项读取 `Scale.scales`：`Either.Left` 的 FltX 底数按有限小数精确展开，`Either.Right` 的 RtnX 底数直接使用；
+ * 只接受整数指数，无法精确求值时返回 null，绝不近似。
+ * Reads `Scale.scales` entry by entry: `Either.Left` FltX bases expand exactly as finite decimals and `Either.Right`
+ * RtnX bases are used directly; only integer exponents are accepted and any inexact case returns null instead of approximating.
+ *
+ * @return 精确比例，或 null 表示无法精确表示 / Exact scale, or null when it is not exactly representable
+ */
+private fun PhysicalUnit.exactScaleOrNull(): RtnX? {
+    var result = RtnX.one
+    for ((base, exponent) in scale.scales) {
+        val exponentDecimal = exponent.toDecimal().stripTrailingZeros()
+        // 指数必须是整数 / The exponent must be an integer
+        if (exponentDecimal.scale() > 0 || exponentDecimal.precision() > 9) return null
+        val index = exponentDecimal.toBigInteger().toInt()
+        if (index < -MaxExactScaleExponent || index > MaxExactScaleExponent) return null
+
+        val baseRational = when (base) {
+            is Either.Left -> base.value.toDecimal().exactRationalOrNull()
+            is Either.Right -> base.value
+        } ?: return null
+
+        // 零底数的负指数没有精确值 / A zero base with a negative exponent has no exact value
+        if (index < 0 && (baseRational partialOrd RtnX.zero) is Order.Equal) return null
+        result *= baseRational.pow(index)
+    }
+    return result
+}
+
+/**
+ * 读取单位的精确仿射偏移量 / Read the unit's exact affine offset
+ *
+ * 优先使用显式 [UnitConversionRule.Affine.exactOffset]，否则把浮点偏移量按有限小数精确展开；
+ * 线性单位没有偏移量，返回零。
+ * Prefers an explicit [UnitConversionRule.Affine.exactOffset] and otherwise expands the floating offset exactly as a
+ * finite decimal; linear units have no offset and yield zero.
+ *
+ * @return 精确偏移量，或 null 表示无法精确表示 / Exact offset, or null when it is not exactly representable
+ */
+private fun PhysicalUnit.exactOffsetOrNull(): RtnX? {
+    return when (val rule = conversionRule) {
+        is UnitConversionRule.Linear -> RtnX.zero
+        is UnitConversionRule.Affine -> rule.exactOffset ?: rule.offset.toDecimal().exactRationalOrNull()
+    }
+}
+
+/**
+ * 把单位值精确换算为标准单位值 / Convert a unit value into the standard unit value exactly
+ *
+ * @param value 此单位下的精确值 / Exact value in this unit
+ * @return 标准单位下的精确值，或 null / Exact standard value, or null
+ */
+private fun PhysicalUnit.exactStandardValueOrNull(value: RtnX): RtnX? {
+    val unitScale = exactScaleOrNull() ?: return null
+    val offset = exactOffsetOrNull() ?: return null
+    return value * unitScale + offset
+}
+
+/**
+ * 把标准单位值精确换回本单位 / Convert a standard unit value back into this unit exactly
+ *
+ * @param standard 标准单位下的精确值 / Exact value in the standard unit
+ * @return 此单位下的精确值，或 null / Exact value in this unit, or null
+ */
+private fun PhysicalUnit.exactValueFromStandardOrNull(standard: RtnX): RtnX? {
+    val unitScale = exactScaleOrNull() ?: return null
+    if ((unitScale partialOrd RtnX.zero) is Order.Equal) return null
+    val offset = exactOffsetOrNull() ?: return null
+    return (standard - offset) / unitScale
+}
+
+/**
+ * 把精确有理数收窄为整数 / Narrow an exact rational into an integer
+ *
+ * @return 整数值，若存在非零小数部分则返回 null / Integer value, or null when a non-zero fractional part exists
+ */
+private fun RtnX.toBigIntegerOrNull(): BigInteger? {
+    val integral = intDiv(RtnX.one)
+    if ((integral partialOrd this) !is Order.Equal) return null
+    return BigInteger((num / den).toString())
+}
+
+/** Int64 的精确有理值 / Exact rational value of an Int64 */
+private fun Int64.exactRationalValue(): RtnX? {
+    return RtnX.ofOrNull(IntX(toString()), IntX.one)
+}
+
+/** UInt64 的精确有理值 / Exact rational value of a UInt64 */
+private fun UInt64.exactRationalValue(): RtnX? {
+    return RtnX.ofOrNull(IntX(toString()), IntX.one)
+}
+
+/** IntX 的精确有理值 / Exact rational value of an IntX */
+private fun IntX.exactRationalValue(): RtnX? {
+    return RtnX.ofOrNull(this, IntX.one)
+}
+
+/** UIntX 的精确有理值 / Exact rational value of a UIntX */
+private fun UIntX.exactRationalValue(): RtnX? {
+    return RtnX.ofOrNull(toIntX(), IntX.one)
+}
+
+/** 任意数值的精确整数值（仅整数类型）/ Exact integer value of an arbitrary value (integer types only) */
+private fun Any?.exactRationalValueOrNull(): RtnX? {
+    return when (this) {
+        is Int64 -> exactRationalValue()
+        is UInt64 -> exactRationalValue()
+        is IntX -> exactRationalValue()
+        is UIntX -> exactRationalValue()
+        else -> null
+    }
+}
+
+/** 把精确整数写回 Int64，越界返回 null / Wrap an exact integer into Int64, returning null on overflow */
+private fun exactIntegerToInt64(integer: BigInteger): Int64? {
+    return if (integer >= Int64MinBigInteger && integer <= Int64MaxBigInteger) {
+        Int64(integer.toLong())
+    } else {
+        null
+    }
+}
+
+/** 把精确整数写回 UInt64，越界或负数返回 null / Wrap an exact integer into UInt64, returning null on overflow or negativity */
+private fun exactIntegerToUInt64(integer: BigInteger): UInt64? {
+    return if (integer >= BigInteger.ZERO && integer <= UInt64MaxBigInteger) {
+        // BigInteger.toLong 对大无符号值会回绕，再按无符号重新解释即可还原
+        // BigInteger.toLong wraps for large unsigned values; reinterpreting the result as unsigned restores the value
+        UInt64(integer.toLong().toULong())
+    } else {
+        null
+    }
+}
+
+/** 把精确整数写回 IntX / Wrap an exact integer into IntX */
+private fun exactIntegerToIntX(integer: BigInteger): IntX? {
+    return IntX(integer.toString())
+}
+
+/**
+ * 把精确标准值写回指定单位，要求结果为精确整数 / Write an exact standard value back into a unit as an exact integer
+ *
+ * @param unit 目标单位 / Target unit
+ * @param standard 标准单位下的精确值 / Exact value in the standard unit
+ * @param wrap 整数写回函数 / Integer wrapping function
+ * @return 结果物理量，或 null 表示非整数或越界 / Result quantity, or null when non-integral or out of range
+ */
+private fun <V> wrapExactStandardValue(
+    unit: PhysicalUnit,
+    standard: RtnX,
+    wrap: (BigInteger) -> V?
+): Quantity<V>? {
+    val value = unit.exactValueFromStandardOrNull(standard) ?: return null
+    val integer = value.toBigIntegerOrNull() ?: return null
+    val wrapped = wrap(integer) ?: return null
+    return Quantity(wrapped, unit)
+}
+
+/**
+ * 整数物理量的精确单位转换 / Exact unit conversion for integer quantities
+ *
+ * 点与差值角色必须一致，换算结果必须恰好是目标类型可表示的整数。
+ * Point and difference roles must match, and the result must be exactly an integer representable by the target type.
+ *
+ * @param unit 目标单位 / Target unit
+ * @param read 整数读取函数 / Integer reading function
+ * @param wrap 整数写回函数 / Integer wrapping function
+ * @return 转换后的物理量，或 null / Converted quantity, or null
+ */
+private fun <V> Quantity<V>.toIntegerExactly(
+    unit: PhysicalUnit,
+    read: (V) -> RtnX?,
+    wrap: (BigInteger) -> V?
+): Quantity<V>? {
+    if (this.unit.quantity != unit.quantity || this.unit.isPoint != unit.isPoint) return null
+    if (this.unit == unit) return Quantity(this.value, unit)
+    val value = read(this.value) ?: return null
+    val standard = this.unit.exactStandardValueOrNull(value) ?: return null
+    return wrapExactStandardValue(unit, standard, wrap)
+}
+
+/**
+ * 整数物理量的精确加减 / Exact addition and subtraction for integer quantities
+ *
+ * 全程使用精确有理数，绝不回绕或截断；越界即失败。同时处理点/温差角色：
+ * 点 + 点、差值 - 点失败；点 - 点得到左操作数的线性差值单位；点 ± 差值保持点；差值 ± 差值保持差值。
+ * Every step uses exact rationals, never wrapping or truncating; an out-of-range result fails. The point/difference
+ * roles are honoured too: point + point and difference - point fail, point - point yields the left operand's linear
+ * difference unit, point ± difference stays a point and difference ± difference stays a difference.
+ *
+ * @param other 另一个物理量 / Another quantity
+ * @param subtract 是否执行减法 / Whether to subtract
+ * @param read 整数读取函数 / Integer reading function
+ * @param wrap 整数写回函数 / Integer wrapping function
+ * @return 结果物理量，或 null / Result quantity, or null
+ */
+private fun <V> Quantity<V>.integerExactBinaryOrNull(
+    other: Quantity<V>,
+    subtract: Boolean,
+    read: (V) -> RtnX?,
+    wrap: (BigInteger) -> V?
+): Quantity<V>? {
+    if (this.unit.quantity != other.unit.quantity) return null
+    val thisValue = read(this.value) ?: return null
+    val otherValue = read(other.value) ?: return null
+    val thisIsPoint = this.unit.isPoint
+    val otherIsPoint = other.unit.isPoint
+
+    // 点与差值角色决定结果语义；点 + 点、差值 - 点没有物理意义。
+    // The point/difference roles decide the result semantics; point + point and difference - point are meaningless.
+    if (!subtract && thisIsPoint && otherIsPoint) return null
+    if (subtract && !thisIsPoint && otherIsPoint) return null
+
+    // 同单位直接整数加减，不经过比例换算，因此不会因为比例不可精确表示而误判失败。
+    // Same units add and subtract directly as integers, without scale conversion, so an inexactly representable
+    // scale never causes a spurious failure.
+    if (this.unit == other.unit) {
+        val combined = if (subtract) thisValue - otherValue else thisValue + otherValue
+        val resultUnit = if (subtract && thisIsPoint) this.unit.linearDifferenceUnit() else this.unit
+        return wrapExactRational(combined, resultUnit, wrap)
+    }
+
+    val thisStandard = this.unit.exactStandardValueOrNull(thisValue) ?: return null
+    val otherStandard = other.unit.exactStandardValueOrNull(otherValue) ?: return null
+    val combinedStandard = if (subtract) thisStandard - otherStandard else thisStandard + otherStandard
+
+    return when {
+        subtract && thisIsPoint -> wrapExactStandardValue(this.unit.linearDifferenceUnit(), combinedStandard, wrap)
+        thisIsPoint -> wrapExactStandardValue(this.unit, combinedStandard, wrap)
+        otherIsPoint -> wrapExactStandardValue(other.unit, combinedStandard, wrap)
+        // 两种差值单位相加时沿用浮点路径的“偏向较小比例单位”规则，减少缩放误差。
+        // Adding two difference units follows the floating path's "prefer the smaller scale" rule to limit scaling loss.
+        subtract -> wrapExactStandardValue(this.unit, combinedStandard, wrap)
+        else -> {
+            val resultUnit = preferredExactResultUnit(lhs = this.unit, rhs = other.unit) ?: this.unit
+            wrapExactStandardValue(resultUnit, combinedStandard, wrap)
+        }
+    }
+}
+
+/**
+ * 把精确有理值直接写回指定单位，要求结果为精确整数 / Wrap an exact rational into a unit as an exact integer
+ *
+ * 用于同单位的整数加减：值已经是该单位的整数，无需再做比例换算。
+ * Used by integer addition and subtraction within one unit: the value already is an integer in that unit, so no
+ * scale conversion is needed.
+ *
+ * @param value 该单位下的精确值 / Exact value in that unit
+ * @param unit 结果单位 / Result unit
+ * @param wrap 整数写回函数 / Integer wrapping function
+ * @return 结果物理量，或 null / Result quantity, or null
+ */
+private fun <V> wrapExactRational(value: RtnX, unit: PhysicalUnit, wrap: (BigInteger) -> V?): Quantity<V>? {
+    val integer = value.toBigIntegerOrNull() ?: return null
+    val wrapped = wrap(integer) ?: return null
+    return Quantity(wrapped, unit)
+}
+
+/**
+ * 选择精度损失较小的结果单位 / Choose the result unit with the smaller precision loss
+ *
+ * @param lhs 左操作数单位 / Left operand unit
+ * @param rhs 右操作数单位 / Right operand unit
+ * @return 比例较小的一方，无法精确比较时返回 null / The unit with the smaller scale, or null when it cannot be compared exactly
+ */
+private fun preferredExactResultUnit(lhs: PhysicalUnit, rhs: PhysicalUnit): PhysicalUnit? {
+    val lhsScale = lhs.exactScaleOrNull() ?: return null
+    val rhsScale = rhs.exactScaleOrNull() ?: return null
+    return if ((lhsScale partialOrd rhsScale) is Order.Greater) rhs else lhs
+}
+
+/**
+ * 两个整数物理量的精确比较 / Exact comparison of two integer quantities
+ *
+ * 比较标准单位下的精确有理值，而不是先换算到目标单位，因此 `1 delta(°F)` 与 `1 delta(°C)` 也能精确比较。
+ * Compares exact rational standard-unit values instead of converting into the target unit first, so
+ * `1 delta(°F)` and `1 delta(°C)` still compare exactly.
+ *
+ * @param lhs 左操作数 / Left operand
+ * @param rhs 右操作数 / Right operand
+ * @return 序关系，或 null 表示无法精确比较 / Order relation, or null when it cannot be compared exactly
+ */
+private fun <V> exactIntegerOrderOrNull(lhs: Quantity<V>, rhs: Quantity<V>): Order? {
+    val lhsValue = lhs.value.exactRationalValueOrNull() ?: return null
+    val rhsValue = rhs.value.exactRationalValueOrNull() ?: return null
+    val lhsStandard = lhs.unit.exactStandardValueOrNull(lhsValue) ?: return null
+    val rhsStandard = rhs.unit.exactStandardValueOrNull(rhsValue) ?: return null
+    return lhsStandard partialOrd rhsStandard
 }
 
 /**
@@ -237,15 +550,21 @@ private fun affineOrder(lhs: FltX, rhs: FltX): Order {
 }
 
 /**
- * 比较两个仿射物理量的序关系 / Compare order relation of two affine quantities
+ * 比较两个点/仿射物理量的序关系 / Compare order relation of two point or affine quantities
+ *
+ * 温度点（摄氏、华氏、开尔文、兰氏度）之间通过标准温度比较；温差之间走普通线性路径。
+ * Temperature points (Celsius, Fahrenheit, Kelvin, Rankine) compare through the standard temperature,
+ * while temperature differences take the ordinary linear path.
  *
  * @param lhs 左操作数 / Left operand
  * @param rhs 右操作数 / Right operand
  * @return 序关系，或 null 如果无法比较 / Order relation, or null if incomparable
-*/
+ */
 private fun affineOrderOf(lhs: Quantity<*>, rhs: Quantity<*>): Order? {
     if (lhs.unit.quantity != rhs.unit.quantity) return null
-    if (!lhs.unit.isAffine && !rhs.unit.isAffine) return null
+    // 点与差值角色不同则不可比较 / A point and a difference are never comparable
+    if (lhs.unit.isPoint != rhs.unit.isPoint) return null
+    if (!lhs.unit.isPoint && !lhs.unit.isAffine && !rhs.unit.isAffine) return null
 
     val lhsValue = lhs.value
     val rhsValue = rhs.value
@@ -311,88 +630,121 @@ private fun <V> quantityDimensionBinarySafe(
 }
 
 /**
- * Flt64 仿射感知加法 / Flt64 affine-aware addition
+ * 点/仿射感知的双单位操作分派 / Dispatch a point- or affine-aware binary operation
+ *
+ * 只有两侧都是普通线性差值时才走线性路径；任一侧是点（含仿射温标点与零偏移温标点）都走点感知路径。
+ * Only two ordinary linear differences take the linear path; any point (an affine scale point or a zero-offset
+ * scale point) takes the point-aware path.
  *
  * @param other 另一个物理量 / Another quantity
- * @return 相加后的物理量，或 null 如果无法执行仿射加法 / Sum quantity, or null if affine addition failed
-*/
-private fun Quantity<Flt64>.plusAffineAwareFlt64(other: Quantity<Flt64>): Quantity<Flt64>? {
-    if (this.unit.quantity != other.unit.quantity) return null
-    if (!this.unit.isAffine && !other.unit.isAffine) return null
-    if (this.unit.isAffine && other.unit.isAffine) return null
+ * @return 若需要点感知处理返回 true / True when point-aware handling is required
+ */
+private fun <V> Quantity<V>.requiresPointAware(other: Quantity<V>): Boolean {
+    return this.unit.isPoint || other.unit.isPoint || this.unit.isAffine || other.unit.isAffine
+}
 
-    return if (this.unit.isAffine) {
+/**
+ * Flt64 点感知加法 / Flt64 point-aware addition
+ *
+ * 点 + 点失败；点 ± 差值得到点；差值 + 点得到点。
+ * Point + point fails; point ± difference stays a point; difference + point yields a point.
+ *
+ * @param other 另一个物理量 / Another quantity
+ * @return 相加后的物理量，或 null 如果无法执行 / Sum quantity, or null when it is invalid
+ */
+private fun Quantity<Flt64>.plusPointAwareFlt64(other: Quantity<Flt64>): Quantity<Flt64>? {
+    if (this.unit.quantity != other.unit.quantity) return null
+    if (this.unit.isPoint && other.unit.isPoint) return null
+
+    return if (this.unit.isPoint) {
+        if (other.unit.isAffine) return null
         val delta = other.unit.convertLinearDifferenceValue(other.value.toFltX(), this.unit) ?: return null
         Quantity(this.value + delta.toFlt64(), this.unit)
-    } else {
+    } else if (other.unit.isPoint) {
+        if (this.unit.isAffine) return null
         val delta = this.unit.convertLinearDifferenceValue(this.value.toFltX(), other.unit) ?: return null
         Quantity(other.value + delta.toFlt64(), other.unit)
+    } else {
+        // 两侧都是仿射而没有点角色，说明是非法构造，直接失败。
+        // Both sides affine without a point role means an invalid construction, so fail.
+        null
     }
 }
 
 /**
- * FltX 仿射感知加法 / FltX affine-aware addition
+ * FltX 点感知加法 / FltX point-aware addition
  *
  * @param other 另一个物理量 / Another quantity
- * @return 相加后的物理量，或 null 如果无法执行仿射加法 / Sum quantity, or null if affine addition failed
-*/
-private fun Quantity<FltX>.plusAffineAwareFltX(other: Quantity<FltX>): Quantity<FltX>? {
+ * @return 相加后的物理量，或 null 如果无法执行 / Sum quantity, or null when it is invalid
+ */
+private fun Quantity<FltX>.plusPointAwareFltX(other: Quantity<FltX>): Quantity<FltX>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (!this.unit.isAffine && !other.unit.isAffine) return null
-    if (this.unit.isAffine && other.unit.isAffine) return null
+    if (this.unit.isPoint && other.unit.isPoint) return null
 
-    return if (this.unit.isAffine) {
+    return if (this.unit.isPoint) {
+        if (other.unit.isAffine) return null
         val delta = other.unit.convertLinearDifferenceValue(other.value, this.unit) ?: return null
         Quantity(this.value + delta, this.unit)
-    } else {
+    } else if (other.unit.isPoint) {
+        if (this.unit.isAffine) return null
         val delta = this.unit.convertLinearDifferenceValue(this.value, other.unit) ?: return null
         Quantity(other.value + delta, other.unit)
-    }
-}
-
-/**
- * Flt64 仿射感知减法 / Flt64 affine-aware subtraction
- *
- * @param other 另一个物理量 / Another quantity
- * @return 相减后的物理量，或 null 如果无法执行仿射减法 / Difference quantity, or null if affine subtraction failed
-*/
-private fun Quantity<Flt64>.minusAffineAwareFlt64(other: Quantity<Flt64>): Quantity<Flt64>? {
-    if (this.unit.quantity != other.unit.quantity) return null
-    if (!this.unit.isAffine && !other.unit.isAffine) return null
-
-    return if (this.unit.isAffine && other.unit.isAffine) {
-        val lhsStandard = this.unit.toStandardValue(this.value.toFltX()) ?: return null
-        val rhsStandard = other.unit.toStandardValue(other.value.toFltX()) ?: return null
-        val difference = lhsStandard - rhsStandard
-        val differenceUnit = this.unit.linearDifferenceUnit()
-        val differenceScale = differenceUnit.scale.value ?: return null
-        Quantity((difference / differenceScale).toFlt64(), differenceUnit)
-    } else if (this.unit.isAffine) {
-        val delta = other.unit.convertLinearDifferenceValue(other.value.toFltX(), this.unit) ?: return null
-        Quantity(this.value - delta.toFlt64(), this.unit)
     } else {
         null
     }
 }
 
 /**
- * FltX 仿射感知减法 / FltX affine-aware subtraction
+ * Flt64 点感知减法 / Flt64 point-aware subtraction
+ *
+ * 点 - 点得到左操作数的线性温差单位；点 - 差值得到点；差值 - 点失败。
+ * Point - point yields the left operand's linear difference unit; point - difference stays a point;
+ * difference - point fails.
  *
  * @param other 另一个物理量 / Another quantity
- * @return 相减后的物理量，或 null 如果无法执行仿射减法 / Difference quantity, or null if affine subtraction failed
-*/
-private fun Quantity<FltX>.minusAffineAwareFltX(other: Quantity<FltX>): Quantity<FltX>? {
+ * @return 相减后的物理量，或 null 如果无法执行 / Difference quantity, or null when it is invalid
+ */
+private fun Quantity<Flt64>.minusPointAwareFlt64(other: Quantity<Flt64>): Quantity<Flt64>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (!this.unit.isAffine && !other.unit.isAffine) return null
+    if (!this.unit.isPoint && other.unit.isPoint) return null
 
-    return if (this.unit.isAffine && other.unit.isAffine) {
+    return if (this.unit.isPoint && other.unit.isPoint) {
+        val lhsStandard = this.unit.toStandardValue(this.value.toFltX()) ?: return null
+        val rhsStandard = other.unit.toStandardValue(other.value.toFltX()) ?: return null
+        val difference = lhsStandard - rhsStandard
+        val differenceUnit = this.unit.linearDifferenceUnit()
+        val differenceScale = differenceUnit.scale.value ?: return null
+        Quantity((difference / differenceScale).toFlt64(), differenceUnit)
+    } else if (this.unit.isPoint) {
+        if (other.unit.isAffine) return null
+        val delta = other.unit.convertLinearDifferenceValue(other.value.toFltX(), this.unit) ?: return null
+        Quantity(this.value - delta.toFlt64(), this.unit)
+    } else {
+        // 两侧都是普通差值或无点的仿射值，由调用方保证不会进入这里。
+        // Both sides are plain differences or pointless affine values; callers never route them here.
+        null
+    }
+}
+
+/**
+ * FltX 点感知减法 / FltX point-aware subtraction
+ *
+ * @param other 另一个物理量 / Another quantity
+ * @return 相减后的物理量，或 null 如果无法执行 / Difference quantity, or null when it is invalid
+ */
+private fun Quantity<FltX>.minusPointAwareFltX(other: Quantity<FltX>): Quantity<FltX>? {
+    if (this.unit.quantity != other.unit.quantity) return null
+    if (!this.unit.isPoint && other.unit.isPoint) return null
+
+    return if (this.unit.isPoint && other.unit.isPoint) {
         val lhsStandard = this.unit.toStandardValue(this.value) ?: return null
         val rhsStandard = other.unit.toStandardValue(other.value) ?: return null
         val difference = lhsStandard - rhsStandard
         val differenceUnit = this.unit.linearDifferenceUnit()
         val differenceScale = differenceUnit.scale.value ?: return null
         Quantity(difference / differenceScale, differenceUnit)
-    } else if (this.unit.isAffine) {
+    } else if (this.unit.isPoint) {
+        if (other.unit.isAffine) return null
         val delta = other.unit.convertLinearDifferenceValue(other.value, this.unit) ?: return null
         Quantity(this.value - delta, this.unit)
     } else {
@@ -406,7 +758,10 @@ private fun <V> Quantity<V>.linearQuantityBinaryOrNull(
     convert: Quantity<V>.(PhysicalUnit) -> Quantity<V>?,
     combine: (V, V) -> V
 ): Quantity<V>? {
-    if (this.unit.isAffine || other.unit.isAffine) return null
+    // 点与仿射值不走线性路径，避免把温度点当成可自由缩放的差值。
+    // Points and affine values never take the linear path, so a temperature point is not treated as a scalable difference.
+    if (this.unit.isPoint || other.unit.isPoint || this.unit.isAffine || other.unit.isAffine) return null
+    if (this.unit.quantity != other.unit.quantity) return null
     return if (this.unit == other.unit) {
         Quantity(combine(this.value, other.value), this.unit)
     } else if (this.unit.quantity == other.unit.quantity) {
@@ -544,8 +899,9 @@ fun <V : FloatingNumber<V>> PhysicalUnit.e(constants: FloatingNumberConstants<V>
 /**
  * 判断两个物理量是否相等 / Check if two quantities are equal
  *
- * 同单位比较值；同量纲异单位尝试转换后比较；异量纲返回 false。 / Compares values for same unit; tries conversion for same dimension different units;
- * returns false for different dimensions.
+ * 同单位比较值；同量纲异单位尝试转换后比较；异量纲或点/温差角色不一致返回 false。
+ * Compares values for the same unit; tries conversion for the same dimension in different units;
+ * returns false for different dimensions or mismatched point/difference roles.
  *
  * 示例 / Example:
  * ```kotlin
@@ -558,6 +914,8 @@ fun <V : FloatingNumber<V>> PhysicalUnit.e(constants: FloatingNumberConstants<V>
  * @return 是否相等 / Whether equal
 */
 infix fun <V> Quantity<V>.eq(other: Quantity<V>): Boolean where V : Eq<V> {
+    // 温度点与温差永不相等，即使量纲相同。 / A temperature point never equals a temperature difference, even in the same dimension.
+    if (this.unit.isPoint != other.unit.isPoint) return false
     return if (this.unit == other.unit) {
         this.value eq other.value
     } else if (this.unit.quantity == other.unit.quantity) {
@@ -576,6 +934,9 @@ infix fun <V> Quantity<V>.eq(other: Quantity<V>): Boolean where V : Eq<V> {
  * @return 是否不相等 / Whether not equal
 */
 infix fun <V> Quantity<V>.neq(other: Quantity<V>): Boolean where V : Eq<V> {
+    // neq 始终是 eq 的逻辑补，点与温差角色不一致时必然不相等。
+    // neq is always the logical complement of eq; a mismatched point/difference role is necessarily unequal.
+    if (this.unit.isPoint != other.unit.isPoint) return true
     return if (this.unit == other.unit) {
         this.value neq other.value
     } else if (this.unit.quantity == other.unit.quantity) {
@@ -597,14 +958,15 @@ infix fun <V> Quantity<V>.neq(other: Quantity<V>): Boolean where V : Eq<V> {
  * @return 序关系，或 null 如果无法比较 / Order relation, or null if incomparable
 */
 infix fun <V> Quantity<V>.partialOrd(other: Quantity<V>): Order? where V : PartialOrd<V> {
+    if (this.unit.isPoint != other.unit.isPoint) return null
+    if (this.unit.quantity != other.unit.quantity) return null
+    exactIntegerOrderOrNull(this, other)?.let { return it }
     return if (this.unit == other.unit) {
         this.value partialOrd other.value
-    } else if (this.unit.quantity == other.unit.quantity) {
+    } else {
         affineOrderOf(this, other)?.let { return it }
         val converted = other.tryConvertByValueType(this.unit) ?: return null
         this.value partialOrd converted.value
-    } else {
-        null
     }
 }
 
@@ -615,15 +977,7 @@ infix fun <V> Quantity<V>.partialOrd(other: Quantity<V>): Order? where V : Parti
  * @return 是否小于，或 null 如果无法比较 / Whether less than, or null if incomparable
 */
 infix fun <V> Quantity<V>.ls(other: Quantity<V>): Boolean? where V : Ord<V> {
-    return if (this.unit == other.unit) {
-        this.value ls other.value
-    } else if (this.unit.quantity == other.unit.quantity) {
-        affineOrderOf(this, other)?.let { return it is Order.Less }
-        val converted = other.tryConvertByValueType(this.unit) ?: return null
-        this.value ls converted.value
-    } else {
-        null
-    }
+    return partialOrd(other)?.let { it is Order.Less }
 }
 
 /**
@@ -633,15 +987,7 @@ infix fun <V> Quantity<V>.ls(other: Quantity<V>): Boolean? where V : Ord<V> {
  * @return 是否小于等于，或 null 如果无法比较 / Whether less than or equal, or null if incomparable
 */
 infix fun <V> Quantity<V>.leq(other: Quantity<V>): Boolean? where V : Ord<V> {
-    return if (this.unit == other.unit) {
-        this.value leq other.value
-    } else if (this.unit.quantity == other.unit.quantity) {
-        affineOrderOf(this, other)?.let { return it is Order.Less || it is Order.Equal }
-        val converted = other.tryConvertByValueType(this.unit) ?: return null
-        this.value leq converted.value
-    } else {
-        null
-    }
+    return partialOrd(other)?.let { it is Order.Less || it is Order.Equal }
 }
 
 /**
@@ -651,15 +997,7 @@ infix fun <V> Quantity<V>.leq(other: Quantity<V>): Boolean? where V : Ord<V> {
  * @return 是否大于，或 null 如果无法比较 / Whether greater than, or null if incomparable
 */
 infix fun <V> Quantity<V>.gr(other: Quantity<V>): Boolean? where V : Ord<V> {
-    return if (this.unit == other.unit) {
-        this.value gr other.value
-    } else if (this.unit.quantity == other.unit.quantity) {
-        affineOrderOf(this, other)?.let { return it is Order.Greater }
-        val converted = other.tryConvertByValueType(this.unit) ?: return null
-        this.value gr converted.value
-    } else {
-        null
-    }
+    return partialOrd(other)?.let { it is Order.Greater }
 }
 
 /**
@@ -669,15 +1007,7 @@ infix fun <V> Quantity<V>.gr(other: Quantity<V>): Boolean? where V : Ord<V> {
  * @return 是否大于等于，或 null 如果无法比较 / Whether greater than or equal, or null if incomparable
 */
 infix fun <V> Quantity<V>.geq(other: Quantity<V>): Boolean? where V : Ord<V> {
-    return if (this.unit == other.unit) {
-        this.value geq other.value
-    } else if (this.unit.quantity == other.unit.quantity) {
-        affineOrderOf(this, other)?.let { return it is Order.Greater || it is Order.Equal }
-        val converted = other.tryConvertByValueType(this.unit) ?: return null
-        this.value geq converted.value
-    } else {
-        null
-    }
+    return partialOrd(other)?.let { it is Order.Greater || it is Order.Equal }
 }
 
 // ============================================================================
@@ -759,13 +1089,17 @@ fun <F : FloatingImpl<F>> Quantity<F>.round(): Quantity<F> {
 // ============================================================================
 // 单位转换 / Unit conversion
 // 整数类型：非整数转换因子返回 null（请使用 Flt64 进行精确转换）
-// Integer types: Non-integer conversion factors return null (use Flt64 for accurate conversion)
+// Integer types: exact rational conversion succeeds only when the result is an integer
 // ============================================================================
 
 /**
  * Int64 物理量的单位转换 / Unit conversion for Int64 quantity
  *
- * 如果转换因子不是整数，返回 null。请使用 Flt64 进行精确转换。 / Returns null if conversion factor is not an integer. Use Flt64 for accurate conversion.
+ * 全部通过精确有理数换算（比例与仿射偏移量都不经过浮点中转），只有结果恰好是可表示的 Int64 时成功。
+ * 温度点与温差禁止互转；点之间可跨温标精确换算，结果非整数时返回 null，例如 0 °C → 32 °F 成功、0 °C → K 失败。
+ * Every step uses exact rationals (scales and affine offsets never go through floating point) and succeeds only
+ * when the result is exactly a representable Int64. Temperature points never convert to differences; point
+ * conversions can cross scales, for example 0 °C → 32 °F succeeds while 0 °C → K is non-integral and returns null.
  *
  * 示例 / Example:
  * ```kotlin
@@ -775,94 +1109,53 @@ fun <F : FloatingImpl<F>> Quantity<F>.round(): Quantity<F> {
  * val time = Int64(1) * Minute
  * val seconds = time.to(Second)  // Quantity(Int64(60), Second)
  *
- * val hours = time.to(Hour)  // null (转换因子 1/60 不是整数 / factor 1/60 not integer)
+ * val hours = time.to(Hour)  // null (结果 1/60 不是整数 / result 1/60 is not an integer)
  * ```
  *
  * @param unit 目标单位 / Target unit
- * @return 转换后的物理量，或 null 如果无法转换 / Converted quantity, or null if conversion failed
+ * @return 转换后的物理量，或 null 如果无法精确转换 / Converted quantity, or null when it cannot be converted exactly
 */
 @JvmName("convertQuantityInt64")
 fun Quantity<Int64>.to(unit: PhysicalUnit): Quantity<Int64>? {
-    return if (this.unit == unit) {
-        Quantity(this.value, unit)
-    } else if (this.unit.isAffine || unit.isAffine) {
-        // 仿射单位转换不适用于整数类型（存在偏移量）
-        // Affine unit conversion is not applicable to integer types (has offset)
-        null
-    } else {
-        this.unit.to(unit)?.value?.let { factor ->
-            // 检查转换因子是否为整数 / Check if conversion factor is an integer
-            val factorFloor = factor.floor()
-            if (factorFloor neq factor) {
-                // 非整数因子：返回 null（请使用 Flt64 进行精确转换）
-                // Non-integer factor: return null (use Flt64 for accurate conversion)
-                null
-            } else {
-                Quantity(factor.toInt64() * this.value, unit)
-            }
-        }
-    }
+    return toIntegerExactly(
+        unit = unit,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToInt64
+    )
 }
 
 /**
  * UInt64 物理量的单位转换 / Unit conversion for UInt64 quantity
  *
- * 如果转换因子不是整数，返回 null。请使用 Flt64 进行精确转换。 / Returns null if conversion factor is not an integer. Use Flt64 for accurate conversion.
+ * 精确换算；结果必须是非负且可表示的 UInt64，否则返回 null。 / Exact conversion; the result must be a
+ * non-negative representable UInt64, otherwise null.
  *
  * @param unit 目标单位 / Target unit
- * @return 转换后的物理量，或 null 如果无法转换 / Converted quantity, or null if conversion failed
+ * @return 转换后的物理量，或 null 如果无法精确转换 / Converted quantity, or null when it cannot be converted exactly
 */
 @JvmName("convertQuantityUInt64")
 fun Quantity<UInt64>.to(unit: PhysicalUnit): Quantity<UInt64>? {
-    return if (this.unit == unit) {
-        Quantity(this.value, unit)
-    } else if (this.unit.isAffine || unit.isAffine) {
-        // 仿射单位转换不适用于整数类型（存在偏移量）
-        // Affine unit conversion is not applicable to integer types (has offset)
-        null
-    } else {
-        this.unit.to(unit)?.value?.let { factor ->
-            // 检查转换因子是否为整数 / Check if conversion factor is an integer
-            val factorFloor = factor.floor()
-            if (factorFloor neq factor) {
-                // 非整数因子：返回 null（请使用 Flt64 进行精确转换）
-                // Non-integer factor: return null (use Flt64 for accurate conversion)
-                null
-            } else {
-                Quantity(factor.toUInt64() * this.value, unit)
-            }
-        }
-    }
+    return toIntegerExactly(
+        unit = unit,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToUInt64
+    )
 }
 
 /**
  * IntX 物理量的单位转换 / Unit conversion for IntX quantity
  *
- * 如果转换因子不是整数，返回 null。请使用 Flt64 进行精确转换。 / Returns null if conversion factor is not an integer. Use Flt64 for accurate conversion.
+ * 精确换算；IntX 无界，只要结果是整数就总能表示。 / Exact conversion; IntX is unbounded, so any integral result fits.
  *
  * @param unit 目标单位 / Target unit
- * @return 转换后的物理量，或 null 如果无法转换 / Converted quantity, or null if conversion failed
+ * @return 转换后的物理量，或 null 如果无法精确转换 / Converted quantity, or null when it cannot be converted exactly
 */
 fun Quantity<IntX>.to(unit: PhysicalUnit): Quantity<IntX>? {
-    return if (this.unit == unit) {
-        Quantity(this.value, unit)
-    } else if (this.unit.isAffine || unit.isAffine) {
-        // 仿射单位转换不适用于整数类型（存在偏移量）
-        // Affine unit conversion is not applicable to integer types (has offset)
-        null
-    } else {
-        this.unit.to(unit)?.value?.let { factor ->
-            // 检查转换因子是否为整数 / Check if conversion factor is an integer
-            val factorFloor = factor.floor()
-            if (factorFloor neq factor) {
-                // 非整数因子：返回 null（请使用 Flt64 进行精确转换）
-                // Non-integer factor: return null (use Flt64 for accurate conversion)
-                null
-            } else {
-                Quantity(factor.toIntX() * this.value, unit)
-            }
-        }
-    }
+    return toIntegerExactly(
+        unit = unit,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToIntX
+    )
 }
 
 /**
@@ -879,6 +1172,8 @@ fun Quantity<IntX>.to(unit: PhysicalUnit): Quantity<IntX>? {
 */
 @JvmName("convertQuantityFlt64")
 fun Quantity<Flt64>.to(unit: PhysicalUnit): Quantity<Flt64>? {
+    // 点与温差角色必须一致 / The point and difference roles must match
+    if (this.unit.quantity != unit.quantity || this.unit.isPoint != unit.isPoint) return null
     return if (this.unit == unit) {
         Quantity(this.value, unit)
     } else if (this.unit.isAffine || unit.isAffine) {
@@ -902,6 +1197,8 @@ fun Quantity<Flt64>.to(unit: PhysicalUnit): Quantity<Flt64>? {
 */
 @JvmName("convertQuantityFltX")
 fun Quantity<FltX>.to(unit: PhysicalUnit): Quantity<FltX>? {
+    // 点与温差角色必须一致 / The point and difference roles must match
+    if (this.unit.quantity != unit.quantity || this.unit.isPoint != unit.isPoint) return null
     return if (this.unit == unit) {
         Quantity(this.value, unit)
     } else if (this.unit.isAffine || unit.isAffine) {
@@ -1033,7 +1330,15 @@ fun Quantity<Int64>.plusSafe(other: Quantity<Int64>): Ret<Quantity<Int64>> {
 */
 @JvmName("plusQuantityInt64OrNull")
 fun Quantity<Int64>.plusOrNull(other: Quantity<Int64>): Quantity<Int64>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs + rhs }
+    // 整数加法始终走精确路径：既不回绕也不截断，越界即失败，并处理点/温差角色。
+    // Integer addition always uses the exact path: it neither wraps nor truncates, an out-of-range result fails, and
+    // the point/difference roles are honoured.
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = false,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToInt64
+    )
 }
 
 /**
@@ -1066,7 +1371,12 @@ fun Quantity<UInt64>.plusSafe(other: Quantity<UInt64>): Ret<Quantity<UInt64>> {
 */
 @JvmName("plusQuantityUInt64OrNull")
 fun Quantity<UInt64>.plusOrNull(other: Quantity<UInt64>): Quantity<UInt64>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs + rhs }
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = false,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToUInt64
+    )
 }
 
 /**
@@ -1099,7 +1409,12 @@ fun Quantity<IntX>.plusSafe(other: Quantity<IntX>): Ret<Quantity<IntX>> {
 */
 @JvmName("plusQuantityIntXOrNull")
 fun Quantity<IntX>.plusOrNull(other: Quantity<IntX>): Quantity<IntX>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs + rhs }
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = false,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToIntX
+    )
 }
 
 /**
@@ -1133,8 +1448,8 @@ fun Quantity<Flt64>.plusSafe(other: Quantity<Flt64>): Ret<Quantity<Flt64>> {
 @JvmName("plusQuantityFlt64OrNull")
 fun Quantity<Flt64>.plusOrNull(other: Quantity<Flt64>): Quantity<Flt64>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (this.unit.isAffine || other.unit.isAffine) {
-        return plusAffineAwareFlt64(other)
+    if (requiresPointAware(other)) {
+        return plusPointAwareFlt64(other)
     }
     return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs + rhs }
 }
@@ -1170,8 +1485,8 @@ fun Quantity<FltX>.plusSafe(other: Quantity<FltX>): Ret<Quantity<FltX>> {
 @JvmName("plusQuantityFltXOrNull")
 fun Quantity<FltX>.plusOrNull(other: Quantity<FltX>): Quantity<FltX>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (this.unit.isAffine || other.unit.isAffine) {
-        return plusAffineAwareFltX(other)
+    if (requiresPointAware(other)) {
+        return plusPointAwareFltX(other)
     }
     return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs + rhs }
 }
@@ -1210,7 +1525,12 @@ fun Quantity<Int64>.minusSafe(other: Quantity<Int64>): Ret<Quantity<Int64>> {
 */
 @JvmName("minusQuantityInt64OrNull")
 fun Quantity<Int64>.minusOrNull(other: Quantity<Int64>): Quantity<Int64>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs - rhs }
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = true,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToInt64
+    )
 }
 
 /**
@@ -1243,7 +1563,12 @@ fun Quantity<UInt64>.minusSafe(other: Quantity<UInt64>): Ret<Quantity<UInt64>> {
 */
 @JvmName("minusQuantityUInt64OrNull")
 fun Quantity<UInt64>.minusOrNull(other: Quantity<UInt64>): Quantity<UInt64>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs - rhs }
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = true,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToUInt64
+    )
 }
 
 /**
@@ -1276,7 +1601,12 @@ fun Quantity<IntX>.minusSafe(other: Quantity<IntX>): Ret<Quantity<IntX>> {
 */
 @JvmName("minusQuantityIntXOrNull")
 fun Quantity<IntX>.minusOrNull(other: Quantity<IntX>): Quantity<IntX>? {
-    return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs - rhs }
+    return integerExactBinaryOrNull(
+        other = other,
+        subtract = true,
+        read = { it.exactRationalValue() },
+        wrap = ::exactIntegerToIntX
+    )
 }
 
 /**
@@ -1310,8 +1640,8 @@ fun Quantity<Flt64>.minusSafe(other: Quantity<Flt64>): Ret<Quantity<Flt64>> {
 @JvmName("minusQuantityFlt64OrNull")
 fun Quantity<Flt64>.minusOrNull(other: Quantity<Flt64>): Quantity<Flt64>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (this.unit.isAffine || other.unit.isAffine) {
-        return minusAffineAwareFlt64(other)
+    if (requiresPointAware(other)) {
+        return minusPointAwareFlt64(other)
     }
     return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs - rhs }
 }
@@ -1347,8 +1677,8 @@ fun Quantity<FltX>.minusSafe(other: Quantity<FltX>): Ret<Quantity<FltX>> {
 @JvmName("minusQuantityFltXOrNull")
 fun Quantity<FltX>.minusOrNull(other: Quantity<FltX>): Quantity<FltX>? {
     if (this.unit.quantity != other.unit.quantity) return null
-    if (this.unit.isAffine || other.unit.isAffine) {
-        return minusAffineAwareFltX(other)
+    if (requiresPointAware(other)) {
+        return minusPointAwareFltX(other)
     }
     return linearQuantityBinaryOrNull(other, { unit -> to(unit) }) { lhs, rhs -> lhs - rhs }
 }
@@ -1400,6 +1730,8 @@ fun <V> Quantity<V>.timesSafe(other: Quantity<V>): Ret<Quantity<V>> where V : Ar
  * @return 相乘后的物理量，失败时返回 null / Product quantity, or null on failure
 */
 fun <V> Quantity<V>.timesOrNull(other: Quantity<V>): Quantity<V>? where V : Arithmetic<V>, V : Times<V, V> {
+    // 乘除等不可失败 API 仍只看仿射角色，与 C# 保持一致的既有边界。
+    // The non-failing multiplication/division APIs still gate on the affine role only, matching the existing C# boundary.
     if (this.unit.isAffine || other.unit.isAffine) return null
     // 不同量纲相乘，产生新的量纲 / Different dimensions multiply to produce new dimension
     val newUnit = this.unit * other.unit
@@ -1659,7 +1991,7 @@ fun <V> Quantity<V>.unaryMinusOrNull(): Quantity<V>? where V : Arithmetic<V>, V 
  * @return 转换后的物理量，如果量纲不匹配返回 null / Converted quantity, or null if dimensions don't match
 */
 fun <V> Quantity<V>.convertTo(unit: PhysicalUnit): Quantity<V>? {
-    if (!this.unit.sameDimension(unit)) {
+    if (!this.unit.sameDimension(unit) || this.unit.isPoint != unit.isPoint) {
         return null
     }
 
@@ -1682,7 +2014,11 @@ fun <V> Quantity<V>.convertTo(unit: PhysicalUnit): Quantity<V>? {
  * @return 转换后的物理量，如果无法转换返回 null / Converted quantity, or null if conversion failed
 */
 fun <V> Quantity<V>.toStandardUnit(system: UnitSystem): Quantity<V>? {
-    val standardUnit = system.standardUnitForDimension(this.unit.quantity) ?: return null
+    val pointStandardUnit = system.standardUnitForDimension(this.unit.quantity) ?: return null
+    // 差值必须换到差值的标准单位：SI 的温度标准单位是开尔文**点**，直接转换会被点/温差角色检查拒绝。
+    // A difference must convert into a difference standard unit: the SI temperature standard is the Kelvin
+    // **point**, so converting into it directly would be rejected by the point/difference role check.
+    val standardUnit = if (this.unit.isPoint) pointStandardUnit else pointStandardUnit.linearDifferenceUnit()
     return convertTo(standardUnit)
 }
 

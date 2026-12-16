@@ -5,8 +5,9 @@
  *
  * 单位常量来源 / Unit constant sources:
  * - Watt: SI导出单位，定义为焦耳每秒 / SI derived unit, defined as joule per second
- * - Horsepower: 1 ps = 735 W（公制马力）/ 1 ps = 735 W (metric horsepower)
- * - UKHorsepower: 1 hp = 550 ft·lbf/s ≈ 745.7 W（英制马力）/ 1 hp = 550 ft·lbf/s ≈ 745.7 W (imperial horsepower)
+ * - Horsepower: 1 hp = 745.69987158 W（机械马力）/ 1 hp = 745.69987158 W (mechanical horsepower)
+ * - MetricHorsepower: 1 ps = 735.49875 W（公制马力）/ 1 ps = 735.49875 W (metric horsepower)
+ * - UKHorsepower: 与 Horsepower 同值同名的公开入口 / A public entry equal to Horsepower
 */
 package fuookami.ospf.kotlin.quantities.unit
 
@@ -134,24 +135,49 @@ object NewtonMeterPerSecond : DerivedPhysicalUnit(Watt) {
 }
 
 /**
- * 公制马力 / Horsepower (metric)
+ * 机械马力 / Mechanical horsepower
  *
- * 公制马力单位，主要用于欧洲。 / Metric horsepower unit, primarily used in Europe.
+ * 英美通用的马力，1 hp = 550 ft·lbf/s = 745.69987158 W。 / The mechanical horsepower used in the UK and the US,
+ * 1 hp = 550 ft·lbf/s = 745.69987158 W.
  *
- * 符号 / Symbol: ps
- * 换算关系 / Conversion: 1 ps = 735 W
+ * 符号 / Symbol: hp
+ * 换算关系 / Conversion: 1 hp = 745.69987158 W
 */
 object Horsepower : DerivedPhysicalUnit(
-    unit = Watt * 735,
-    affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.Traditional),
+    unit = Watt * 745.69987158,
+    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.FPS),
     applicableDomains = setOf(UnitDomains.MechanicalEngineering)
 ) {
 
     /** 单位名称：horsepower / Unit name: horsepower */
     override val name = "horsepower"
 
-    /** 单位符号：ps / Unit symbol: ps */
-    override val symbol = "ps"
+    /** 单位符号：hp / Unit symbol: hp */
+    override val symbol = "hp"
+
+    /** 对应物理量：功率 / Corresponding quantity: Power */
+    override val quantity = Power
+}
+
+/**
+ * 公制马力 / Metric horsepower
+ *
+ * 欧洲常用的马力，1 ps = 735.49875 W。 / The metric horsepower used in Europe, 1 ps = 735.49875 W.
+ *
+ * 符号 / Symbol: PS
+ * 换算关系 / Conversion: 1 PS = 735.49875 W
+*/
+object MetricHorsepower : DerivedPhysicalUnit(
+    unit = Watt * 735.49875,
+    affiliations = setOf(UnitAffiliations.Metric, UnitAffiliations.Traditional),
+    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
+) {
+
+    /** 单位名称：metric horsepower / Unit name: metric horsepower */
+    override val name = "metric horsepower"
+
+    /** 单位符号：PS / Unit symbol: PS */
+    override val symbol = "PS"
 
     /** 对应物理量：功率 / Corresponding quantity: Power */
     override val quantity = Power
@@ -160,22 +186,20 @@ object Horsepower : DerivedPhysicalUnit(
 /**
  * 英制马力 / UK Horsepower
  *
- * 英制马力单位，定义为550英尺磅力每秒。 / Imperial horsepower unit, defined as 550 foot-pound-force per second.
+ * 与 [Horsepower] 同值同名的公开入口，定义直接委托给 [Horsepower]，
+ * 保留 object 形式以免既有类型用法失效，也避免再写一遍那个常数。
+ * A public entry equal to [Horsepower] that delegates its definition to it; staying an object keeps existing
+ * type usages working and avoids writing that constant a second time.
  *
- * 符号 / Symbol: uk.ps
- * 换算关系 / Conversion: 1 hp = 550 ft·lbf/s ≈ 745.7 W
+ * 符号 / Symbol: hp
+ * 换算关系 / Conversion: 1 hp = 745.69987158 W
 */
-object UKHorsepower : DerivedPhysicalUnit(
-    unit = Watt * 550,
-    affiliations = setOf(UnitAffiliations.Imperial, UnitAffiliations.FPS),
-    applicableDomains = setOf(UnitDomains.MechanicalEngineering)
-) {
+object UKHorsepower : DerivedPhysicalUnit(Horsepower) {
+    /** 单位名称：horsepower / Unit name: horsepower */
+    override val name = "horsepower"
 
-    /** 单位名称：uk horsepower / Unit name: uk horsepower */
-    override val name = "uk horsepower"
-
-    /** 单位符号：uk.ps / Unit symbol: uk.ps */
-    override val symbol = "uk.ps"
+    /** 单位符号：hp / Unit symbol: hp */
+    override val symbol = "hp"
 
     /** 对应物理量：功率 / Corresponding quantity: Power */
     override val quantity = Power

@@ -80,10 +80,13 @@ sealed interface UnitConversionRule {
      *
      * @param scale 相对于标准单位的线性比例 / Linear scale relative to standard unit
      * @param offset 转换到标准单位时的偏移量 / Offset when converting to standard unit
+     * @param exactOffset 精确有理偏移量，供整数换算使用；默认 null 表示由浮点偏移量推导
+     *                    Exact rational offset used by integer conversions; null means deriving it from the floating offset
     */
     data class Affine(
         override val scale: Scale,
-        val offset: FltX
+        val offset: FltX,
+        val exactOffset: RtnX? = null
     ) : UnitConversionRule
 }
 
@@ -144,6 +147,10 @@ abstract class PhysicalUnit {
     val isAffine: Boolean
         get() = conversionRule.isAffine
 
+    /** Whether values in this unit represent absolute points rather than differences. */
+    open val isPoint: Boolean
+        get() = isAffine
+
     /**
      * 检查量纲是否相同 / Check if dimensions are the same
      *
@@ -165,7 +172,7 @@ abstract class PhysicalUnit {
      * @return 转换因子，如果量纲不同返回 null / Conversion factor, or null if dimensions differ
     */
     fun to(unit: PhysicalUnit): Scale? {
-        if (quantity != unit.quantity) return null
+        if (quantity != unit.quantity || isPoint != unit.isPoint) return null
         // 如果任一端为仿射单位，纯比例因子不足以表达转换
         // If either end is affine, a pure scale factor is insufficient
         if (this.isAffine || unit.isAffine) return null
@@ -195,7 +202,7 @@ abstract class PhysicalUnit {
      * @return 转换后的值，如果量纲不同返回 null / Converted value, or null if dimensions differ
     */
     fun convertValue(value: FltX, unit: PhysicalUnit): FltX? {
-        if (quantity != unit.quantity) return null
+        if (quantity != unit.quantity || isPoint != unit.isPoint) return null
 
         val thisRule = conversionRule
         val targetRule = unit.conversionRule
@@ -238,7 +245,7 @@ abstract class PhysicalUnit {
      * @return 如果可以转换返回 true，否则返回 false / Returns true if convertible, false otherwise
     */
     fun canConvertTo(unit: PhysicalUnit): Boolean {
-        return quantity == unit.quantity
+        return quantity == unit.quantity && isPoint == unit.isPoint
     }
 
     override fun equals(other: Any?): Boolean {
@@ -248,6 +255,7 @@ abstract class PhysicalUnit {
         if (quantity != other.quantity) return false
         if (conversionRule != other.conversionRule) return false
         if (domain != other.domain) return false
+        if (isPoint != other.isPoint) return false
 
         return true
     }
@@ -256,6 +264,7 @@ abstract class PhysicalUnit {
         var result = quantity.hashCode()
         result = 31 * result + conversionRule.hashCode()
         result = 31 * result + domain.hashCode()
+        result = 31 * result + isPoint.hashCode()
         return result
     }
 
@@ -281,6 +290,7 @@ abstract class DerivedPhysicalUnit(
     override val quantity by unit::quantity
     override val domain by unit::domain
     override val conversionRule by unit::conversionRule
+    override val isPoint by unit::isPoint
 }
 
 /**
@@ -295,6 +305,7 @@ abstract class DerivedPhysicalUnit(
  * @property domain 单位取值域 / Unit value domain
  * @property affiliations 单位归属标签 / Unit affiliation tags
  * @property applicableDomains 单位适用领域标签 / Unit applicable-domain tags
+ * @property isPoint 是否表示绝对量值而非差值 / Whether this unit represents absolute points rather than differences
  */
 data class AnonymousPhysicalUnit(
     override val quantity: DerivedQuantity,
@@ -303,7 +314,8 @@ data class AnonymousPhysicalUnit(
     override val symbol: String? = null,
     override val domain: QuantityDomain = quantity.domain,
     override val affiliations: Set<UnitAffiliation> = emptySet(),
-    override val applicableDomains: Set<UnitDomainTag> = emptySet()
+    override val applicableDomains: Set<UnitDomainTag> = emptySet(),
+    override val isPoint: Boolean = conversionRule.isAffine
 ) : PhysicalUnit() {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -312,6 +324,7 @@ data class AnonymousPhysicalUnit(
         if (quantity != other.quantity) return false
         if (conversionRule != other.conversionRule) return false
         if (domain != other.domain) return false
+        if (isPoint != other.isPoint) return false
 
         return true
     }
@@ -320,6 +333,7 @@ data class AnonymousPhysicalUnit(
         var result = quantity.hashCode()
         result = 31 * result + conversionRule.hashCode()
         result = 31 * result + domain.hashCode()
+        result = 31 * result + isPoint.hashCode()
         return result
     }
 
@@ -414,7 +428,8 @@ operator fun PhysicalUnit.times(scale: Int): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -431,7 +446,8 @@ operator fun PhysicalUnit.div(scale: Int): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -448,7 +464,8 @@ operator fun PhysicalUnit.times(scale: Double): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -465,7 +482,8 @@ operator fun PhysicalUnit.div(scale: Double): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -482,7 +500,8 @@ operator fun PhysicalUnit.times(scale: FltX): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -499,7 +518,8 @@ operator fun PhysicalUnit.div(scale: FltX): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -516,7 +536,8 @@ operator fun PhysicalUnit.times(scale: RtnX): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale * Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -533,7 +554,8 @@ operator fun PhysicalUnit.div(scale: RtnX): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale / Scale(scale)),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -550,7 +572,8 @@ operator fun PhysicalUnit.times(scale: Scale): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale * scale),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -567,7 +590,8 @@ operator fun PhysicalUnit.div(scale: Scale): PhysicalUnit {
         conversionRule = UnitConversionRule.Linear(this.scale / scale),
         domain = this.domain,
         affiliations = this.affiliations,
-        applicableDomains = this.applicableDomains
+        applicableDomains = this.applicableDomains,
+        isPoint = this.isPoint
     )
 }
 
@@ -624,6 +648,11 @@ fun PhysicalUnit.pow(index: Int): PhysicalUnit {
     if (index == 0) {
         return NoneUnit
     }
+    // 一次幂保持单位本身，避免点/温差角色在恒等幂运算中丢失。
+    // The first power keeps the unit itself so the point/difference role is not lost in an identity power.
+    if (index == 1) {
+        return this
+    }
     return AnonymousPhysicalUnit(
         quantity = this.quantity.pow(index),
         conversionRule = UnitConversionRule.Linear(
@@ -642,4 +671,32 @@ fun PhysicalUnit.pow(index: Int): PhysicalUnit {
 */
 fun PhysicalUnit.reciprocal(): PhysicalUnit {
     return NoneUnit / this
+}
+
+/**
+ * 获取单位的线性差值单位 / Get the linear difference unit of a unit
+ *
+ * 仿射单位（摄氏度、华氏度）减去偏移量后成为线性差值单位，符号写成 `delta(原符号)`；
+ * 点单位（含开尔文、兰氏度这类零偏移温标点）同样降为线性差值单位；本来就是差值单位的线性单位原样返回。
+ * Affine units (Celsius, Fahrenheit) drop their offset and become a linear difference unit whose symbol is
+ * `delta(original symbol)`; point units (including zero-offset temperature points such as Kelvin and Rankine)
+ * degrade the same way, and units that already are linear differences are returned unchanged.
+ *
+ * 差值单位保留量纲、取值域与两组描述性标签，只丢弃偏移量。
+ * The difference unit keeps the quantity, value domain and both descriptive tag sets, dropping only the offset.
+ *
+ * @return 线性差值单位 / Linear difference unit
+*/
+fun PhysicalUnit.linearDifferenceUnit(): PhysicalUnit {
+    if (!isAffine && !isPoint) return this
+    return AnonymousPhysicalUnit(
+        quantity = quantity,
+        conversionRule = UnitConversionRule.Linear(scale),
+        name = name?.let { "$it difference" },
+        symbol = symbol?.let { "delta($it)" },
+        domain = domain,
+        affiliations = affiliations,
+        applicableDomains = applicableDomains,
+        isPoint = false
+    )
 }

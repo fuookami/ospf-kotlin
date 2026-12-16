@@ -111,7 +111,7 @@ object Mach : DerivedPhysicalUnit(
     applicableDomains = setOf(UnitDomains.Aviation)
 ) {
     override val name = "mach"
-    override val symbol = "ma"
+    override val symbol = "Ma"
 
     override val quantity = Velocity
 }

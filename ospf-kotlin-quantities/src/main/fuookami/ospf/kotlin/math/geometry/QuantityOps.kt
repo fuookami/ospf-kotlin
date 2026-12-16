@@ -26,6 +26,14 @@ import fuookami.ospf.kotlin.utils.functional.Ret
 */
 internal fun <V : FloatingNumber<V>> quantityPlusSafe(lhs: Quantity<V>, rhs: Quantity<V>): Ret<Quantity<V>> {
     if (lhs.unit == rhs.unit) {
+        // 温度点相加没有物理意义，即使单位相同也必须失败。
+        // Adding two temperature points is meaningless even when the units match.
+        if (lhs.unit.isPoint) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "温度点不支持物理量加法。 / Temperature points do not support quantity addition."
+            )
+        }
         return ok(Quantity(lhs.value + rhs.value, lhs.unit))
     }
     if (lhs.unit.quantity != rhs.unit.quantity) {
@@ -34,6 +42,24 @@ internal fun <V : FloatingNumber<V>> quantityPlusSafe(lhs: Quantity<V>, rhs: Qua
             "物理量量纲不匹配：${lhs.unit.quantity.dimensionSymbol()} vs ${rhs.unit.quantity.dimensionSymbol()} / " +
                     "Quantity dimension mismatch: ${lhs.unit.quantity.dimensionSymbol()} vs ${rhs.unit.quantity.dimensionSymbol()}"
         )
+    }
+    // 点 + 点失败；点 ± 温差保持点；温差 + 点保持点。 / point + point fails; point ± difference stays a point; difference + point stays a point.
+    if (lhs.unit.isPoint && rhs.unit.isPoint) {
+        return Failed(
+            ErrorCode.IllegalArgument,
+            "温度点之间不支持加法。 / Temperature points do not support addition between them."
+        )
+    }
+    if (lhs.unit.isPoint || rhs.unit.isPoint) {
+        val pointSide = if (lhs.unit.isPoint) lhs else rhs
+        val differenceSide = if (lhs.unit.isPoint) rhs else lhs
+        val differenceUnit = pointSide.unit.linearDifferenceUnit()
+        val converted = differenceSide.convertTo(differenceUnit)
+            ?: return Failed(
+                ErrorCode.IllegalArgument,
+                "温度点与温差的单位无法对齐。 / The point and difference units cannot be aligned."
+            )
+        return ok(Quantity(pointSide.value + converted.value, pointSide.unit))
     }
     val converted = rhs.convertTo(lhs.unit)
         ?: return Failed(
@@ -65,6 +91,12 @@ internal fun <V : FloatingNumber<V>> quantityPlusOrNull(lhs: Quantity<V>, rhs: Q
 */
 internal fun <V : FloatingNumber<V>> quantityMinusSafe(lhs: Quantity<V>, rhs: Quantity<V>): Ret<Quantity<V>> {
     if (lhs.unit == rhs.unit) {
+        // 温度点相减产生温差，而不是同单位的点。
+        // Subtracting two temperature points yields a temperature difference, not another point of the same unit.
+        if (lhs.unit.isPoint) {
+            val differenceUnit = lhs.unit.linearDifferenceUnit()
+            return ok(Quantity(lhs.value - rhs.value, differenceUnit))
+        }
         return ok(Quantity(lhs.value - rhs.value, lhs.unit))
     }
     if (lhs.unit.quantity != rhs.unit.quantity) {
@@ -73,6 +105,39 @@ internal fun <V : FloatingNumber<V>> quantityMinusSafe(lhs: Quantity<V>, rhs: Qu
             "物理量量纲不匹配：${lhs.unit.quantity.dimensionSymbol()} vs ${rhs.unit.quantity.dimensionSymbol()} / " +
                     "Quantity dimension mismatch: ${lhs.unit.quantity.dimensionSymbol()} vs ${rhs.unit.quantity.dimensionSymbol()}"
         )
+    }
+    // 温差 - 点失败；点 - 温差保持点；点 - 点得到左操作数的温差单位。
+    // difference - point fails; point - difference stays a point; point - point yields the left operand's difference unit.
+    if (!lhs.unit.isPoint && rhs.unit.isPoint) {
+        return Failed(
+            ErrorCode.IllegalArgument,
+            "温差不能减去温度点。 / A temperature difference cannot subtract a temperature point."
+        )
+    }
+    if (lhs.unit.isPoint && rhs.unit.isPoint) {
+        val differenceUnit = lhs.unit.linearDifferenceUnit()
+        // 温度点之间先换到同一个点单位；仿射换算后，两个点值之差正是温差单位下的温差值。
+        // Convert the right point into the left point's unit: after the affine conversion, the difference of the two
+        // point values is exactly the difference value in the left operand's difference unit.
+        val converted = rhs.convertTo(lhs.unit)
+        if (converted == null) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "温度点的标准值无法对齐。 / The temperature point standards cannot be aligned."
+            )
+        }
+        return ok(Quantity(lhs.value - converted.value, differenceUnit))
+    }
+    if (lhs.unit.isPoint) {
+        // 点 - 温差：把温差换算到左点单位对应的温差单位后直接相减。
+        // point - difference: convert the difference into the left point's difference unit and subtract directly.
+        val differenceUnit = lhs.unit.linearDifferenceUnit()
+        val converted = rhs.convertTo(differenceUnit)
+            ?: return Failed(
+                ErrorCode.IllegalArgument,
+                "温度点与温差的单位无法对齐。 / The point and difference units cannot be aligned."
+            )
+        return ok(Quantity(lhs.value - converted.value, lhs.unit))
     }
     val converted = rhs.convertTo(lhs.unit)
         ?: return Failed(
