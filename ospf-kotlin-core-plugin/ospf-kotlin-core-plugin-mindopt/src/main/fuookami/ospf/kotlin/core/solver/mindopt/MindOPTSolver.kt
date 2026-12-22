@@ -14,8 +14,12 @@ abstract class MindOPTSolver : AutoCloseable {
 
     /** 关闭 MindOPT 模型和环境，释放资源 / Close MindOPT model and environment, release resources */
     override fun close() {
-        mindoptModel.dispose()
-        env.dispose()
+        if (::mindoptModel.isInitialized) {
+            mindoptModel.dispose()
+        }
+        if (::env.isInitialized) {
+            env.dispose()
+        }
     }
 
     /**

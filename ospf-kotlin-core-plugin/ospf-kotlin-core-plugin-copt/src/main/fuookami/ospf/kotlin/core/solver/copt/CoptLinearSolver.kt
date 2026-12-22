@@ -1,6 +1,7 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 package fuookami.ospf.kotlin.core.solver.copt
 
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -27,6 +28,8 @@ import fuookami.ospf.kotlin.core.solver.value.toSolverDouble
 import fuookami.ospf.kotlin.core.solver.config.SolverConfig
 import fuookami.ospf.kotlin.core.solver.config.CoptSolverConfig
 import fuookami.ospf.kotlin.core.solver.output.*
+import fuookami.ospf.kotlin.core.solver.progress.SolverProgressSnapshot
+import fuookami.ospf.kotlin.core.solver.progress.SolverStages
 import fuookami.ospf.kotlin.core.solver.report.*
 import fuookami.ospf.kotlin.core.variable.VariableItemKey
 
@@ -41,6 +44,108 @@ class CoptLinearSolver(
     private val callBack: CoptLinearSolverCallBack? = null
 ) : LinearSolver {
     override val name = "copt"
+    override val descriptor = SolverDescriptor(
+        solverId = "copt",
+        backendName = "COPT",
+        capabilities = SolverCapabilities(
+            modelTypes = setOf(SolverModelType.LP, SolverModelType.MIP),
+            warmStart = true,
+            interrupt = true
+        )
+    )
+
+    override suspend fun solveReport(
+        model: LinearTriadModelView,
+        options: LinearSolverSolveOptions
+    ): Ret<SolveReport<Flt64>> {
+        val token = options.cancellationToken
+        if (token?.isCancellationRequested == true) {
+            return Ok(cancelledSolveReport(token.record?.reason))
+        }
+        val unsupportedOptions = options.unsupportedOptionNames(
+            descriptor.capabilities,
+            backendHandledOptions = setOf("timeLimit", "threadCount", "nodeLimit", "logEnabled")
+        )
+        if (unsupportedOptions.isNotEmpty()) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "COPT 不支持单次调用选项：${unsupportedOptions.joinToString()} / " +
+                    "COPT does not support per-call options: ${unsupportedOptions.joinToString()}"
+            )
+        }
+        val threadCount = options.threadCount
+        if (threadCount != null && threadCount < 0) {
+            return Failed(ErrorCode.IllegalArgument, "COPT threadCount must be non-negative")
+        }
+        val nodeLimit = options.nodeLimit
+        if (nodeLimit != null && nodeLimit gr UInt64(Int.MAX_VALUE)) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "COPT nodeLimit 超出支持的 32 位范围 / COPT nodeLimit exceeds the supported 32-bit range"
+            )
+        }
+        val timeLimit = options.timeLimit
+        val logEnabled = options.logEnabled
+
+        when (val validation = model.identityValidation) {
+            is Ok -> {}
+            is Failed -> return Failed(validation.error)
+            is Fatal -> return Fatal(validation.errors)
+        }
+        when (val finite = model.toNormalizedMathematicalModel().validateFiniteValues()) {
+            is Ok -> {}
+            is Failed -> return Failed(finite.error)
+            is Fatal -> return Fatal(finite.errors)
+        }
+
+        val effectiveConfig = config.copy(
+            time = timeLimit ?: config.time,
+            threadNum = threadCount?.let(::UInt64) ?: config.threadNum
+        )
+        options.progressContext?.report(
+            SolverProgressSnapshot(
+                stage = SolverStages.MILP,
+                progressInStage = 0,
+                overallProgress = 0,
+                diagnostics = mapOf("solver" to name)
+            )
+        )
+        val solver = CoptLinearSolver(effectiveConfig, callBack)
+        return when (val result = solver.solveTriadWithOptions(model, null, nodeLimit, logEnabled, token)) {
+            is Ok -> {
+                options.progressContext?.report(
+                    SolverProgressSnapshot(
+                        stage = SolverStages.MILP,
+                        progressInStage = 100,
+                        overallProgress = 100,
+                        diagnostics = mapOf("solver" to name)
+                    )
+                )
+                val report = result.value.withLinearBackendMetadata(
+                    model = model,
+                    config = effectiveConfig,
+                    descriptor = descriptor,
+                    additionalEffectiveParameters = buildMap {
+                        timeLimit?.let { put("timeLimit", it.toString()) }
+                        threadCount?.let { put("threadCount", it.toString()) }
+                        nodeLimit?.let { put("nodeLimit", it.toString()) }
+                        logEnabled?.let { put("logEnabled", it.toString()) }
+                    }
+                )
+                Ok(
+                    if (token?.isCancellationRequested == true &&
+                        report.terminationReason == TerminationReason.Interrupted
+                    ) {
+                        report.copy(terminationReason = TerminationReason.Cancelled)
+                    } else {
+                        report
+                    }
+                )
+            }
+            is Failed -> Failed(result.error)
+            is Fatal -> Fatal(result.errors)
+        }
+    }
 
     internal var nativePiecewiseWriter: (Model, Map<VariableItemKey, Var>, List<NativePiecewiseData>) -> Try =
         ::addCoptNativePiecewise
@@ -169,6 +274,16 @@ class CoptLinearSolver(
         model: LinearTriadModelView,
         solvingStatusCallBack: SolvingStatusCallBack?
     ): Ret<SolveReport<Flt64>> {
+        return solveTriadWithOptions(model, solvingStatusCallBack, null, null)
+    }
+
+    private suspend fun solveTriadWithOptions(
+        model: LinearTriadModelView,
+        solvingStatusCallBack: SolvingStatusCallBack?,
+        nodeLimit: UInt64?,
+        logEnabled: Boolean?,
+        cancellationToken: CancellationToken? = null
+    ): Ret<SolveReport<Flt64>> {
         when (val validation = model.identityValidation) {
             is Ok -> {}
             is Failed -> return Failed(validation.error)
@@ -177,7 +292,10 @@ class CoptLinearSolver(
         return CoptLinearSolverImpl(
             config = config,
             callBack = callBack,
-            statusCallBack = solvingStatusCallBack
+            statusCallBack = solvingStatusCallBack,
+            nodeLimit = nodeLimit,
+            logEnabled = logEnabled,
+            cancellationToken = cancellationToken
         ).use { impl ->
             val result = impl(model)
             cleanupAfterSolverRun()
@@ -249,7 +367,10 @@ private class CoptLinearSolverImpl(
     private val statusCallBack: SolvingStatusCallBack? = null,
     private val nativePiecewiseData: List<NativePiecewiseData> = emptyList(),
     private val nativePiecewiseWriter: (Model, Map<VariableItemKey, Var>, List<NativePiecewiseData>) -> Try =
-        ::addCoptNativePiecewise
+        ::addCoptNativePiecewise,
+    private val nodeLimit: UInt64? = null,
+    private val logEnabled: Boolean? = null,
+    private val cancellationToken: CancellationToken? = null
 ) : CoptSolver() {
     var nativePiecewiseFailed: Boolean = false
         private set
@@ -257,6 +378,7 @@ private class CoptLinearSolverImpl(
     private lateinit var coptVars: List<Var>
     private lateinit var coptConstraints: List<Constraint>
     private lateinit var output: SolveReport<Flt64>
+    private var cancelledBeforeNativeSolve: Boolean = false
 
     private var initialBestObj: Flt64? = null
     private var bestObj: Flt64? = null
@@ -296,8 +418,8 @@ private class CoptLinearSolverImpl(
             },
             { it.dump(model) },
             { it.configure(model) },
-            CoptLinearSolverImpl::solve,
-            CoptLinearSolverImpl::analyzeStatus,
+            CoptLinearSolverImpl::solveWithCancellation,
+            CoptLinearSolverImpl::analyzeStatusForSolve,
             CoptLinearSolverImpl::analyzeSolution
         )
         for (process in processes) {
@@ -495,11 +617,23 @@ private class CoptLinearSolverImpl(
             coptModel.set(COPT.DoubleParam.TimeLimit, config.time.toDouble(DurationUnit.SECONDS))
             coptModel.set(COPT.DoubleParam.AbsGap, config.gap.toSolverDouble("linear.config.gap"))
             coptModel.set(COPT.IntParam.Threads, config.threadNum.toInt())
+            nodeLimit?.let { coptModel.set(COPT.IntParam.NodeLimit, it.toInt()) }
+            logEnabled?.let { coptModel.set(COPT.IntParam.LogToConsole, if (it) 1 else 0) }
 
-            if (config.notImprovementTime != null || callBack?.nativeCallback != null || statusCallBack != null) {
+            if (config.notImprovementTime != null || callBack?.nativeCallback != null || statusCallBack != null ||
+                cancellationToken != null
+            ) {
                 coptModel.setCallback(object : CallbackBase() {
                     override fun callback() {
+                        if (cancellationToken?.isCancellationRequested == true) {
+                            interrupt()
+                            return
+                        }
                         callBack?.nativeCallback?.invoke(this)
+                        if (cancellationToken?.isCancellationRequested == true) {
+                            interrupt()
+                            return
+                        }
 
                         val currentObj = Flt64(get(COPT.CallBackInfo.BestObj))
                         val currentBound = Flt64(get(COPT.CallBackInfo.BestBound))
@@ -599,12 +733,69 @@ private class CoptLinearSolverImpl(
         }
     }
 
+    private suspend fun solveWithCancellation(): Try {
+        val token = cancellationToken ?: return super.solve()
+        if (token.isCancellationRequested) {
+            cancelledBeforeNativeSolve = true
+            output = cancelledSolveReport(token.record?.reason)
+            return ok
+        }
+        val solving = AtomicBoolean(false)
+        val interruptListener: (CancellationRecord) -> Try = {
+            if (solving.get()) {
+                try {
+                    coptModel.interrupt()
+                    ok
+                } catch (error: Exception) {
+                    solverSolvingException(error.message)
+                }
+            } else {
+                ok
+            }
+        }
+        when (val registration = token.register(interruptListener)) {
+            is Failed -> return Failed(registration.error)
+            is Fatal -> return Fatal(registration.errors)
+            else -> {}
+        }
+        if (token.isCancellationRequested) {
+            cancelledBeforeNativeSolve = true
+            output = cancelledSolveReport(token.record?.reason)
+            token.unregister(interruptListener)
+            return ok
+        }
+        solving.set(true)
+        return try {
+            if (token.isCancellationRequested) {
+                cancelledBeforeNativeSolve = true
+                output = cancelledSolveReport(token.record?.reason)
+                ok
+            } else {
+                super.solve()
+            }
+        } finally {
+            solving.set(false)
+            token.unregister(interruptListener)
+        }
+    }
+
+    private suspend fun analyzeStatusForSolve(): Try {
+        return if (cancelledBeforeNativeSolve) {
+            ok
+        } else {
+            super.analyzeStatus()
+        }
+    }
+
     /**
      * 分析求解结果 / Analyze solving result
      *
      * @return 以Try包装的分析结果 / the analysis result as Try
      */
     private suspend fun analyzeSolution(): Try {
+        if (cancelledBeforeNativeSolve) {
+            return ok
+        }
         return try {
             if (status.succeeded) {
                 val results = ArrayList<Flt64>()
@@ -632,7 +823,8 @@ private class CoptLinearSolverImpl(
                         } else {
                             0.0
                         }
-                    )
+                    ),
+                    terminationReason = terminationReason
                 )
                 when (val result = callBack?.execIfContain(
                     point = Point.AnalyzingSolution,
@@ -670,7 +862,13 @@ private class CoptLinearSolverImpl(
 
                     else -> {}
                 }
-                failByStatus(status)
+                // 后端已启动并给出不可行/无界或异常结论时返回统一报告而非仅仅错误码； /
+                // Return the unified report for infeasible/unbounded/exception conclusions instead of only an error code.
+                output = status.toSolveReport(
+                    solveTime = coptModel.get(COPT.DoubleAttr.SolvingTime).seconds,
+                    terminationReason = terminationReason
+                )
+                ok
             }
         } catch (e: CoptException) {
             solverSolvingException(e.message)

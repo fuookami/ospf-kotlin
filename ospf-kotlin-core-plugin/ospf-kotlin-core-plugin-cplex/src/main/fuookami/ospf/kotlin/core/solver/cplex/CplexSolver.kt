@@ -6,11 +6,13 @@ import fuookami.ospf.kotlin.utils.functional.ok
 import fuookami.ospf.kotlin.utils.functional.Try
 import fuookami.ospf.kotlin.core.solver.output.SolverStatus
 import fuookami.ospf.kotlin.core.solver.environmentLost
+import fuookami.ospf.kotlin.core.solver.report.TerminationReason
 
 /** CPLEX 求解器抽象基类，提供环境初始化和状态分析的通用实现 / CPLEX solver abstract base class, provides common implementation for environment initialization and status analysis */
 abstract class CplexSolver : AutoCloseable {
     protected lateinit var cplex: IloCplex
     protected lateinit var status: SolverStatus
+    protected var terminationReason: TerminationReason? = null
 
     /** 关闭 CPLEX 模型和环境，释放资源 / Close CPLEX model and environment, release resources */
     override fun close() {
@@ -54,6 +56,20 @@ abstract class CplexSolver : AutoCloseable {
      * @return 操作结果 / operation result
      */
     protected suspend fun analyzeStatus(): Try {
+        terminationReason = when (cplex.cplexStatus) {
+            IloCplex.CplexStatus.AbortTimeLim,
+            IloCplex.CplexStatus.AbortDetTimeLim -> TerminationReason.TimeLimit
+            IloCplex.CplexStatus.AbortItLim -> TerminationReason.IterationLimit
+            IloCplex.CplexStatus.AbortObjLim -> TerminationReason.ObjectiveLimit
+            IloCplex.CplexStatus.SolLim,
+            IloCplex.CplexStatus.PopulateSolLim -> TerminationReason.SolutionLimit
+            IloCplex.CplexStatus.NodeLimFeas,
+            IloCplex.CplexStatus.NodeLimInfeas -> TerminationReason.NodeLimit
+            IloCplex.CplexStatus.AbortUser -> TerminationReason.Interrupted
+            IloCplex.CplexStatus.MemLimFeas,
+            IloCplex.CplexStatus.MemLimInfeas -> TerminationReason.BackendFailure
+            else -> null
+        }
         status = when (cplex.status) {
             IloCplex.Status.Optimal -> {
                 SolverStatus.Optimal

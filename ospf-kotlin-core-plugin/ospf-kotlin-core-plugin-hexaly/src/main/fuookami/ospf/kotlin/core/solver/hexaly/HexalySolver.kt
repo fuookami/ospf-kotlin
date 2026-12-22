@@ -29,8 +29,12 @@ abstract class HexalySolver : AutoCloseable {
      * 关闭 Hexaly 模型和优化器，释放资源
     */
     override fun close() {
-        hexalyModel.close()
-        optimizer.close()
+        if (::hexalyModel.isInitialized) {
+            hexalyModel.close()
+        }
+        if (::optimizer.isInitialized) {
+            optimizer.close()
+        }
     }
 
     /**
@@ -92,27 +96,7 @@ abstract class HexalySolver : AutoCloseable {
     protected suspend fun analyzeStatus(): Try {
         return try {
             hexalySolution = optimizer.solution
-            status = when (hexalySolution.status) {
-                HxSolutionStatus.Optimal -> {
-                    SolverStatus.Optimal
-                }
-
-                HxSolutionStatus.Feasible -> {
-                    SolverStatus.Feasible
-                }
-
-                HxSolutionStatus.Infeasible -> {
-                    SolverStatus.Infeasible
-                }
-
-                HxSolutionStatus.Inconsistent -> {
-                    SolverStatus.Unbounded
-                }
-
-                else -> {
-                    SolverStatus.SolvingException
-                }
-            }
+            status = hexalySolution.status.toSolverStatus()
 
             ok
         } catch (e: HxException) {
@@ -120,5 +104,18 @@ abstract class HexalySolver : AutoCloseable {
         } catch (e: Exception) {
             solverSolvingException()
         }
+    }
+}
+
+/**
+ * Maps a Hexaly status without inventing an unbounded proof. /
+ * 映射 Hexaly 状态，不臆造无界证明。
+ */
+internal fun HxSolutionStatus.toSolverStatus(): SolverStatus {
+    return when (this) {
+        HxSolutionStatus.Optimal -> SolverStatus.Optimal
+        HxSolutionStatus.Feasible -> SolverStatus.Feasible
+        HxSolutionStatus.Infeasible -> SolverStatus.Infeasible
+        HxSolutionStatus.Inconsistent -> SolverStatus.InfeasibleOrUnbounded
     }
 }

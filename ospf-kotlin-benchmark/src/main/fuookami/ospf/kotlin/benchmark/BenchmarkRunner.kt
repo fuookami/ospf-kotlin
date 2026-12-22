@@ -21,6 +21,8 @@ import java.net.URLClassLoader
  * 5) measurement iterations
  * 6) result format (`json` / `csv` / ...)
  * 7) result file path
+ * 8) optional profiler class name
+ * 9) optional `fixture` values, comma-separated; use `-` as profiler placeholder when needed
 */
 fun main(args: Array<String>) {
     patchJavaClassPathForForkedJmh()
@@ -38,15 +40,18 @@ fun main(args: Array<String>) {
 
     val options = OptionsBuilder()
         .include(includeRegex)
-        .param("dataset", mode)
+        .param("dataset", *mode.split(',').map(String::trim).toTypedArray())
         .forks(forks)
         .warmupIterations(warmupIterations)
         .measurementIterations(measurementIterations)
         .resultFormat(parseResultFormat(resultFormat))
         .result(resultFile)
-        .build()
+    args.getOrNull(7)?.takeUnless { it == "-" }?.let { profiler -> options.addProfiler(profiler) }
+    args.getOrNull(8)?.let { fixtures ->
+        options.param("fixture", *fixtures.split(',').map(String::trim).toTypedArray())
+    }
 
-    Runner(options).run()
+    Runner(options.build()).run()
 }
 
 /**

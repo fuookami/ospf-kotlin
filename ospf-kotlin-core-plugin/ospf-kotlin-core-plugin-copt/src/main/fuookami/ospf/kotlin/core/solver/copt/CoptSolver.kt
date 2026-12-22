@@ -8,6 +8,7 @@ import fuookami.ospf.kotlin.utils.functional.*
 import fuookami.ospf.kotlin.math.algebra.number.UInt64
 import fuookami.ospf.kotlin.core.solver.*
 import fuookami.ospf.kotlin.core.solver.output.SolverStatus
+import fuookami.ospf.kotlin.core.solver.report.TerminationReason
 
 /**
  * COPT 求解器抽象基类，提供环境初始化、求解和状态分析的通用实现 / COPT solver abstract base class, provides common implementation for environment initialization, solving, and status analysis
@@ -20,6 +21,7 @@ abstract class CoptSolver : AutoCloseable {
     protected lateinit var env: Envr
     protected lateinit var coptModel: Model
     protected lateinit var status: SolverStatus
+    protected var terminationReason: TerminationReason? = null
 
     /** 关闭 COPT 模型和环境，释放资源 / Close COPT model and environment, release resources */
     override fun close() {
@@ -126,11 +128,20 @@ abstract class CoptSolver : AutoCloseable {
      */
     protected suspend fun analyzeStatus(): Try {
         return try {
-            status = when (if (coptModel.get(COPT.IntAttr.IsMIP) != 0) {
+            val nativeStatus = if (coptModel.get(COPT.IntAttr.IsMIP) != 0) {
                 coptModel.get(COPT.IntAttr.MipStatus)
             } else {
                 coptModel.get(COPT.IntAttr.LpStatus)
-            }) {
+            }
+            terminationReason = when (nativeStatus) {
+                COPT.Status.TimeOut.value -> TerminationReason.TimeLimit
+                COPT.Status.NodeLimit.value -> TerminationReason.NodeLimit
+                COPT.Status.Interrupted.value -> TerminationReason.Interrupted
+                COPT.Status.Numerical.value, COPT.Status.Imprecise.value -> TerminationReason.NumericalFailure
+                COPT.Status.Unfinished.value -> TerminationReason.BackendFailure
+                else -> null
+            }
+            status = when (nativeStatus) {
                 COPT.Status.Optimal.value -> {
                     SolverStatus.Optimal
                 }
@@ -145,6 +156,19 @@ abstract class CoptSolver : AutoCloseable {
 
                 COPT.Status.InfeasibleOrUnbounded.value -> {
                     SolverStatus.InfeasibleOrUnbounded
+                }
+
+                COPT.Status.TimeOut.value,
+                COPT.Status.NodeLimit.value,
+                COPT.Status.Interrupted.value,
+                COPT.Status.Numerical.value,
+                COPT.Status.Imprecise.value,
+                COPT.Status.Unfinished.value -> {
+                    if (coptModel.get(COPT.IntAttr.PoolSols) > 0) {
+                        SolverStatus.Feasible
+                    } else {
+                        SolverStatus.SolvingException
+                    }
                 }
 
                 else -> {

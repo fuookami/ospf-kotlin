@@ -11,6 +11,7 @@
 ```
 solver/
 ├── LinearSolver.kt               # 线性求解器接口
+├── LinearSolverSolveOptions.kt   # 单次线性求解选项
 ├── QuadraticSolver.kt            # 二次求解器接口
 ├── CoreSolverAsync.kt            # 异步求解作用域
 ├── Gap.kt                        # 间隙计算
@@ -69,6 +70,8 @@ MetaModel<V> → dump → MechanismModel<Flt64> → dump → LinearTriadModel �
 ### 统一求解报告 (`SolverReportExt.kt`)
 
 新代码应优先使用 `solveReport(...)` 报告入口。线性和二次重载覆盖单解、解池、`SolveOptions`、IIS 编排、机制模型转储和泛型数值转换，并返回 `Ret<SolveReport<V>>`。请求解池时，主解保留在 `solution.values`，所有返回解保留在 `solution.pool`。
+
+`LinearSolverSolveOptions` 通过线性求解器 SPI 传递单次调用的限制和控制参数。后端尚未实现的参数由默认实现显式拒绝，不会静默忽略。
 
 `SolveReport<V>` 是新代码和迁移后代码的唯一主结果，统一保留非可行终态、incumbent、结构化诊断、provenance 和指纹。
 `LinearInfeasibleSolverOutput` 与 `QuadraticInfeasibleSolverOutput` 仅作为显式 IIS 兼容入口的物化 artifact 保留。

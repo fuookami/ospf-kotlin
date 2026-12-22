@@ -225,10 +225,10 @@ class ScipConstraintProgrammingCompiler(
                     "固定值缺少 SCIP 变量：$id / SCIP model misses fixed CP variable: $id"
                 )
             val exact = value.toLong().toDouble()
-            if (kotlin.math.abs(exact) > MAX_EXACT_DOUBLE_INTEGER) {
+            if (kotlin.math.abs(exact) > MAX_SAFE_NUMERICAL) {
                 return Failed(
                     ErrorCode.Other,
-                    "固定值超出 SCIP double 精度范围：$id=$value / Fixed value exceeds SCIP double precision: $id=$value"
+                    "固定值超出 SCIP 数值安全范围（±1e12）：$id=$value / Fixed value exceeds SCIP safe numerical range (±1e12): $id=$value"
                 )
             }
             val result = addLinearConstraint(
@@ -451,7 +451,7 @@ class ScipConstraintProgrammingCompiler(
         }
         val lower = original.value!!.first
         val upper = original.value!!.second
-        return if (lower < -MAX_EXACT_DOUBLE_INTEGER || upper > MAX_EXACT_DOUBLE_INTEGER) {
+        return if (lower < -MAX_SAFE_NUMERICAL || upper > MAX_SAFE_NUMERICAL) {
             Failed(
                 ErrorCode.Other,
                 "无法为变量构造安全诊断基础值域：${definition.id.value} / " +
@@ -461,9 +461,9 @@ class ScipConstraintProgrammingCompiler(
             val bounds = if (definition.domain == IntegerDomain.boolean) {
                 0.0 to 1.0
             } else if (lower >= 0.0) {
-                0.0 to MAX_EXACT_DOUBLE_INTEGER
+                0.0 to MAX_SAFE_NUMERICAL
             } else {
-                -MAX_EXACT_DOUBLE_INTEGER to MAX_EXACT_DOUBLE_INTEGER
+                -MAX_SAFE_NUMERICAL to MAX_SAFE_NUMERICAL
             }
             ok(bounds)
         }
@@ -1045,8 +1045,8 @@ class ScipConstraintProgrammingCompiler(
                 val secondTime = formBounds(timeForms[second])
                     ?: return Failed(ErrorCode.Other, "Reservoir 事件时间需要有限值域 / Reservoir event times require finite bounds")
                 val bigM = maxOf(firstTime.second - secondTime.first, secondTime.second - firstTime.first) + 1.0
-                if (!bigM.isFinite() || bigM > MAX_EXACT_DOUBLE_INTEGER) {
-                    return Failed(ErrorCode.Other, "Reservoir 排序 Big-M 超出精度范围 / Reservoir ordering Big-M exceeds exact precision")
+                if (!bigM.isFinite() || bigM > MAX_SAFE_NUMERICAL) {
+                    return Failed(ErrorCode.Other, "Reservoir 排序 Big-M 超出 SCIP 数值安全范围 / Reservoir ordering Big-M exceeds SCIP safe numerical range")
                 }
                 val before = auxiliaryBinary("$name-before-$first-$second")
                 val firstOrder = addFormConstraint(
@@ -1200,10 +1200,10 @@ class ScipConstraintProgrammingCompiler(
                 val bounds = formBounds(difference)
                     ?: return Failed(ErrorCode.Other, "AllDifferent 需要有限表达式界 / AllDifferent requires finite expression bounds")
                 val bigM = maxOf(kotlin.math.abs(bounds.first), kotlin.math.abs(bounds.second)) + 1.0
-                if (!bigM.isFinite() || bigM > MAX_EXACT_DOUBLE_INTEGER) {
+                if (!bigM.isFinite() || bigM > MAX_SAFE_NUMERICAL) {
                     return Failed(
                         ErrorCode.Other,
-                        "AllDifferent Big-M 超出 SCIP 精确整数范围 / AllDifferent Big-M exceeds SCIP's exact integer range"
+                        "AllDifferent Big-M 超出 SCIP 数值安全范围（±1e12） / AllDifferent Big-M exceeds SCIP's safe numerical range (±1e12)"
                     )
                 }
                 val order = auxiliaryBinary("$name-order-$i-$j")
@@ -1333,10 +1333,10 @@ class ScipConstraintProgrammingCompiler(
                 val right = auxiliaryBinary("$name-$row-$column-right")
 
                 val leftBigM = maxOf(1.0, bounds.second - (value.value!! - 1.0))
-                if (!leftBigM.isFinite() || leftBigM > MAX_EXACT_DOUBLE_INTEGER) {
+                if (!leftBigM.isFinite() || leftBigM > MAX_SAFE_NUMERICAL) {
                     return Failed(
                         ErrorCode.Other,
-                        "Forbidden table Big-M 超出 SCIP 精确整数范围 / Forbidden table Big-M exceeds SCIP's exact integer range"
+                        "Forbidden table Big-M 超出 SCIP 数值安全范围（±1e12） / Forbidden table Big-M exceeds SCIP's safe numerical range (±1e12)"
                     )
                 }
                 val leftForm = expression.value!!.copy(
@@ -1354,10 +1354,10 @@ class ScipConstraintProgrammingCompiler(
                 result += leftConstraint.value!!
 
                 val rightBigM = maxOf(1.0, value.value!! + 1.0 - bounds.first)
-                if (!rightBigM.isFinite() || rightBigM > MAX_EXACT_DOUBLE_INTEGER) {
+                if (!rightBigM.isFinite() || rightBigM > MAX_SAFE_NUMERICAL) {
                     return Failed(
                         ErrorCode.Other,
-                        "Forbidden table Big-M 超出 SCIP 精确整数范围 / Forbidden table Big-M exceeds SCIP's exact integer range"
+                        "Forbidden table Big-M 超出 SCIP 数值安全范围（±1e12） / Forbidden table Big-M exceeds SCIP's safe numerical range (±1e12)"
                     )
                 }
                 val rightForm = expression.value!!.copy(
@@ -1405,10 +1405,10 @@ class ScipConstraintProgrammingCompiler(
                 val secondStartBounds = formBounds(LinearForm(linkedMapOf(second.start to 1.0), 0.0))
                     ?: return Failed(ErrorCode.Other, "NoOverlap 需要有限 start 值域 / NoOverlap requires finite start bounds")
                 val bigM = maxOf(firstStartBounds.second - secondStartBounds.first + first.size, secondStartBounds.second - firstStartBounds.first + second.size) + 1.0
-                if (!bigM.isFinite() || bigM > MAX_EXACT_DOUBLE_INTEGER) {
+                if (!bigM.isFinite() || bigM > MAX_SAFE_NUMERICAL) {
                     return Failed(
                         ErrorCode.Other,
-                        "NoOverlap Big-M 超出 SCIP 精确整数范围 / NoOverlap Big-M exceeds SCIP's exact integer range"
+                        "NoOverlap Big-M 超出 SCIP 数值安全范围（±1e12） / NoOverlap Big-M exceeds SCIP's safe numerical range (±1e12)"
                     )
                 }
                 val firstBefore = addLinearConstraint(
@@ -1578,11 +1578,11 @@ class ScipConstraintProgrammingCompiler(
         upperBound: Double
     ): Ret<Variable> {
         if (!lowerBound.isFinite() || !upperBound.isFinite() || lowerBound > upperBound ||
-            lowerBound < -MAX_EXACT_DOUBLE_INTEGER || upperBound > MAX_EXACT_DOUBLE_INTEGER
+            lowerBound < -MAX_SAFE_NUMERICAL || upperBound > MAX_SAFE_NUMERICAL
         ) {
             return Failed(
                 ErrorCode.Other,
-                "SCIP CP 辅助整数值域超出精度范围 / SCIP CP auxiliary integer domain exceeds exact precision"
+                "SCIP CP 辅助整数值域超出数值安全范围（±1e12） / SCIP CP auxiliary integer domain exceeds the safe numerical range (±1e12)"
             )
         }
         return try {
@@ -1693,11 +1693,11 @@ class ScipConstraintProgrammingCompiler(
         val lower = minOf(0.0, bounds.first)
         val upper = maxOf(0.0, bounds.second)
         if (!lower.isFinite() || !upper.isFinite() ||
-            lower < -MAX_EXACT_DOUBLE_INTEGER || upper > MAX_EXACT_DOUBLE_INTEGER
+            lower < -MAX_SAFE_NUMERICAL || upper > MAX_SAFE_NUMERICAL
         ) {
             return Failed(
                 ErrorCode.Other,
-                "Reservoir 事件变化超出 SCIP 精度范围 / Reservoir event changes exceed SCIP exact precision"
+                "Reservoir 事件变化超出 SCIP 数值安全范围（±1e12） / Reservoir event changes exceed SCIP safe numerical range (±1e12)"
             )
         }
         val variable = auxiliaryInteger(name, lower, upper)
@@ -1971,6 +1971,13 @@ class ScipConstraintProgrammingCompiler(
                 "$context 超出 SCIP double 精确整数范围 / $context exceeds SCIP's exact integer range"
             )
         }
+        if (kotlin.math.abs(long.toDouble()) > MAX_SAFE_NUMERICAL) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "$context 超出 SCIP 数值安全范围（±1e12；更大值在求解器缩放/容差下可能丢失 1 级差异并给出错误的 Verified 结论） / " +
+                    "$context exceeds SCIP's safe numerical range (±1e12; larger values may lose unit differences under solver scaling/tolerance and yield an incorrect Verified conclusion)"
+            )
+        }
         return ok(long.toDouble())
     }
 
@@ -1994,6 +2001,7 @@ class ScipConstraintProgrammingCompiler(
         const val DEFAULT_SPARSE_DOMAIN_LIMIT = 128
         const val DEFAULT_DECOMPOSITION_LIMIT = 256
         const val MAX_EXACT_DOUBLE_INTEGER = 9_007_199_254_740_991.0
+        const val MAX_SAFE_NUMERICAL = 1.0e12
     }
 }
 

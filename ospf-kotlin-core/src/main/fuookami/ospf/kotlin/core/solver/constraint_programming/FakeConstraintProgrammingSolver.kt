@@ -286,6 +286,29 @@ private class FakeConstraintProgrammingSession(
                         is Ok -> intervalValues[interval.id] = evaluated.value!!
                         is Failed,
                         is Fatal -> {
+                            // An assignment whose end != start + size is an infeasible interval
+                            // candidate: real backends enforce that link as a constraint, while exhaustive
+                            // enumeration reaches such partial assignments before checking constraints.
+                            // Skip only that candidate; real evaluation errors (overflow, negative size,
+                            // presence evaluation failure) stay hard failures. /
+                            // end != start + size 的赋值是不可行的 interval 候选：真实后端把该 link 作为约束
+                            // 强制，而穷举枚举会先遇到这类部分赋值。仅跳过该候选；溢出、负 size、presence
+                            // 求值失败等真实求值错误仍为硬失败。
+                            val startValue = interval.start.evaluate(values)
+                            val sizeValue = interval.size.evaluate(values)
+                            val endValue = interval.end.evaluate(values)
+                            val presenceOk = interval.presence?.evaluateInteger(values)?.let { it is Ok } ?: true
+                            if (evaluated is Failed && startValue is Ok && sizeValue is Ok && endValue is Ok && presenceOk &&
+                                sizeValue.value!! >= Int64.zero
+                            ) {
+                                val expectedEnd = java.math.BigInteger.valueOf(startValue.value!!.toLong())
+                                    .add(java.math.BigInteger.valueOf(sizeValue.value!!.toLong()))
+                                if (expectedEnd.bitLength() < 64 &&
+                                    endValue.value!!.toLong() != expectedEnd.toLong()
+                                ) {
+                                    return
+                                }
+                            }
                             recordEvaluationFailure(evaluated)
                             return
                         }

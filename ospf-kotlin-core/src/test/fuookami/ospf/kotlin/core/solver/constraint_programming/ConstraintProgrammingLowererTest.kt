@@ -352,6 +352,59 @@ class ConstraintProgrammingLowererTest {
     }
 
     @Test
+    fun numericalSafetyLimitRejectsNearExactLimitValuesThatMipSolversMisScale() {
+        fun band(scale: Long): ConstraintProgrammingModel {
+            val model = ConstraintProgrammingModel("numeric-safety-$scale")
+            val x = IntVar("x")
+            val y = IntVar("y")
+            model.registerVariable(x, IntegerDomain.interval(0, 2).value!!)
+            model.registerVariable(y, IntegerDomain.interval(0, 2).value!!)
+            val expression = ConstraintProgrammingExpression.linear(
+                listOf(
+                    ConstraintProgrammingExpression.Term(x, Int64(scale)),
+                    ConstraintProgrammingExpression.Term(y, Int64.one)
+                )
+            ).value!!
+            model.addConstraint(
+                ConstraintProgrammingConstraint.greaterOrEqual(expression, Int64(scale)).value!!,
+                id = "A*x+y>=A"
+            )
+            model.addConstraint(
+                ConstraintProgrammingConstraint.lessOrEqual(expression, Int64(scale + 1)).value!!,
+                id = "A*x+y<=A+1"
+            )
+            model.minimize(ConstraintProgrammingExpression.Variable(y))
+            return model
+        }
+
+        val unsafe = band(9_000_000_000_000_000L)
+        try {
+            val result = ConstraintProgrammingToLinearModelLowerer().lower(unsafe)
+            val failure = assertIs<Failed<*, *, *>>(result)
+            assertTrue(
+                failure.error.message?.contains("数值安全范围") == true,
+                "9e15 must be rejected by the numerical-safety guard, got: ${failure.error.message}"
+            )
+        } finally {
+            unsafe.close()
+        }
+
+        val boundary = band(999_999_999_999L)
+        try {
+            val lowered = assertIs<Ok<ConstraintProgrammingLoweredLinearModel, *, *>>(
+                ConstraintProgrammingToLinearModelLowerer().lower(boundary)
+            ).value
+            try {
+                assertEquals(2, lowered.model.relationConstraints.size)
+            } finally {
+                lowered.close()
+            }
+        } finally {
+            boundary.close()
+        }
+    }
+
+    @Test
     fun fixedValuesLowerToExplicitEqualityConstraints() {
         val model = ConstraintProgrammingModel("fixed-value-lowering")
         try {

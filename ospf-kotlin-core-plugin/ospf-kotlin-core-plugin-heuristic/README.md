@@ -332,3 +332,15 @@ class MyRunner(...) : AbstractRunner<MyState, ObjValue, V>(entropy, archive, sto
 | `ospf-kotlin-math` | compile | `generator`, `chaotic`, `fractal`, `distribution` |
 
 Adaptive credit assignment, heterogeneous state bridging, temperature-free acceptance, local intensification and ALNS building blocks are documented in [the hyper-heuristic guide](src/main/fuookami/ospf/kotlin/core/solver/hyper_heuristic/README.md#adaptive-credit-and-orthogonal-portfolios).
+
+## Constraint Programming
+
+This plugin has no CP snapshot adapter and does not declare CP (`SolverModelType.CP`); its algorithms
+operate on the linear/quadratic `HeuristicSolver` models. The CP metaheuristic route is closed as
+**RejectedByEvidence**: no representative CP model shows reproducible value over the integrated
+exact/native CP solvers (SCIP native/MIP-backed, Gurobi 10, COPT/CPLEX MIP-backed). If a
+representative CP use case appears, a separate `HeuristicConstraintProgrammingSolver` must first
+implement the SCP-601–605 rules: incumbent-only semantics (no optimality/infeasibility proof), CP
+snapshot evaluator reuse, pluggable neighborhood/population SPI, per-incumbent
+domain/interval/constraint/objective revalidation, and `Unknown`/`None` for
+no-solution/timeout/cancel/failure without generating conflict, IIS, or Exact Benders cuts.

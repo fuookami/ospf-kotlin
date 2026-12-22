@@ -288,6 +288,17 @@ class ScipConstraintProgrammingSolverIT {
             )
             assertEquals(1, output.report!!.provenance!!.threadCount)
             assertTrue(output.report!!.fingerprints.solver!!.value.startsWith("scip-runtime-2:"))
+            val provenance = output.report!!.provenance!!
+            assertEquals("9.2.4", provenance.nativeVersion)
+            assertEquals("jscip-1.0.1", provenance.environmentSummary["bindingVersion"])
+            assertEquals("9.2.4", provenance.environmentSummary["scipRuntimeVersion"])
+            assertEquals("115", provenance.environmentSummary["scipApiVersion"])
+            val capabilities = assertNotNull(provenance.environmentSummary["bindingCapabilities"])
+            assertTrue(capabilities.contains("reusableOriginalModel=true"))
+            assertTrue(capabilities.contains("probing=true"))
+            assertTrue(capabilities.contains("reoptimizationObjectiveOnly=true"))
+            assertTrue(capabilities.contains("structuredConflict=false"))
+            assertTrue(capabilities.contains("nativeResume=false"))
         } finally {
             model.close()
         }
@@ -356,7 +367,7 @@ class ScipConstraintProgrammingSolverIT {
     }
 
     @Test
-    fun shouldLowerForbiddenTableWithoutAllowingForbiddenTuple() = runBlocking {
+    fun shouldLowerForbiddenTableAcrossNativeMipAndFakeBackends() = runBlocking {
         val model = ConstraintProgrammingModel("scip-cp-forbidden-table", ObjectCategory.Minimum)
         try {
             val first = fuookami.ospf.kotlin.core.variable.BinVar("first")
@@ -376,8 +387,125 @@ class ScipConstraintProgrammingSolverIT {
             val output = assertIs<ConstraintProgrammingFeasibleOutput>(
                 assertIs<Ok<*, *, *>>(ScipConstraintProgrammingSolver().solve(model)).value
             )
+            val mipOutput = assertIs<ConstraintProgrammingFeasibleOutput>(
+                assertIs<Ok<*, *, *>>(
+                    MipBackedConstraintProgrammingSolver(ScipLinearSolver()).solve(model)
+                ).value
+            )
+            val fakeOutput = assertIs<ConstraintProgrammingFeasibleOutput>(
+                assertIs<Ok<*, *, *>>(FakeConstraintProgrammingSolver().solve(model)).value
+            )
             assertEquals(Int64.zero, output.solution.value(first).value)
             assertEquals(Int64.one, output.solution.value(second).value)
+            assertEquals(output.exactObjective, mipOutput.exactObjective)
+            assertEquals(output.exactObjective, fakeOutput.exactObjective)
+            assertEquals(output.solution.value(first).value, mipOutput.solution.value(first).value)
+            assertEquals(output.solution.value(second).value, mipOutput.solution.value(second).value)
+            assertEquals(output.solution.value(first).value, fakeOutput.solution.value(first).value)
+            assertEquals(output.solution.value(second).value, fakeOutput.solution.value(second).value)
+        } finally {
+            model.close()
+        }
+    }
+
+    @Test
+    fun shouldLowerBooleanReifiedAllDifferentAndElementAcrossNativeMipAndFakeBackends() = runBlocking {
+        val model = ConstraintProgrammingModel("scip-cp-core-lowering", ObjectCategory.Minimum)
+        try {
+            val x = fuookami.ospf.kotlin.core.variable.IntVar("x")
+            val y = fuookami.ospf.kotlin.core.variable.IntVar("y")
+            val index = fuookami.ospf.kotlin.core.variable.IntVar("index")
+            val target = fuookami.ospf.kotlin.core.variable.IntVar("target")
+            val flag = fuookami.ospf.kotlin.core.variable.BinVar("flag")
+            model.registerVariable(x, IntegerDomain.interval(0, 2).value!!)
+            model.registerVariable(y, IntegerDomain.interval(0, 2).value!!)
+            model.registerVariable(index, IntegerDomain.interval(0, 1).value!!)
+            model.registerVariable(target, IntegerDomain.interval(1, 2).value!!)
+            model.registerVariable(flag, IntegerDomain.boolean)
+            val xExpression = ConstraintProgrammingExpression.Variable(x)
+            val yExpression = ConstraintProgrammingExpression.Variable(y)
+            val indexExpression = ConstraintProgrammingExpression.Variable(index)
+            val targetExpression = ConstraintProgrammingExpression.Variable(target)
+            val flagLiteral = BooleanLiteral(flag)
+            model.addConstraint(
+                ConstraintProgrammingConstraint.allDifferent(listOf(xExpression, yExpression)).value!!,
+                id = "all-different"
+            )
+            model.addConstraint(
+                ConstraintProgrammingConstraint.element(
+                    indexExpression,
+                    listOf(Int64.one, Int64(2)),
+                    targetExpression
+                ).value!!,
+                id = "element"
+            )
+            model.addConstraint(
+                ConstraintProgrammingConstraint.reified(
+                    flagLiteral,
+                    ConstraintProgrammingConstraint.equal(xExpression, Int64.one).value!!,
+                    direction = fuookami.ospf.kotlin.core.model.constraint_programming.ReificationDirection.Implies
+                ).value!!,
+                id = "reified"
+            )
+            model.minimize(
+                ConstraintProgrammingExpression.linear(
+                    listOf(
+                        ConstraintProgrammingExpression.Term(x, Int64.one),
+                        ConstraintProgrammingExpression.Term(y, Int64.one),
+                        ConstraintProgrammingExpression.Term(target, Int64.one)
+                    )
+                ).value!!
+            )
+
+            val nativeResult = ScipConstraintProgrammingSolver().solve(model)
+            assertTrue(
+                nativeResult.ok,
+                "SCIP native CP failed: ${when (nativeResult) {
+                    is Failed<*, *, *> -> "${nativeResult.error.code}: ${nativeResult.error.message}"
+                    else -> nativeResult.toString()
+                }}"
+            )
+            val native = assertIs<ConstraintProgrammingFeasibleOutput>(nativeResult.value)
+            val mipResult = MipBackedConstraintProgrammingSolver(ScipLinearSolver()).solve(model)
+            assertTrue(
+                mipResult.ok,
+                "SCIP MIP-backed CP failed: ${when (mipResult) {
+                    is Failed<*, *, *> -> "${mipResult.error.code}: ${mipResult.error.message}"
+                    else -> mipResult.toString()
+                }}"
+            )
+            val mip = assertIs<ConstraintProgrammingFeasibleOutput>(mipResult.value)
+            val fakeResult = FakeConstraintProgrammingSolver().solve(model)
+            assertTrue(
+                fakeResult.ok,
+                "Fake CP failed: ${when (fakeResult) {
+                    is Failed<*, *, *> -> "${fakeResult.error.code}: ${fakeResult.error.message}"
+                    else -> fakeResult.toString()
+                }}"
+            )
+            val fake = assertIs<ConstraintProgrammingFeasibleOutput>(fakeResult.value)
+            assertEquals(native.exactObjective, mip.exactObjective)
+            assertEquals(native.exactObjective, fake.exactObjective)
+            // Multiple optimal assignments are valid; compare the objective and re-check each
+            // backend's returned assignment against the shared feature semantics instead of
+            // requiring one solver's tie-breaking order.
+            for (solution in listOf(native.solution, mip.solution, fake.solution)) {
+                val xValue = solution.value(x).value!!
+                val yValue = solution.value(y).value!!
+                val indexValue = solution.value(index).value!!
+                val targetValue = solution.value(target).value!!
+                val flagValue = solution.value(flag).value!!
+                assertTrue(xValue.toLong() in 0..2)
+                assertTrue(yValue.toLong() in 0..2)
+                assertTrue(indexValue.toLong() in 0..1)
+                assertTrue(targetValue.toLong() in 1..2)
+                assertTrue(flagValue.toLong() in 0..1)
+                assertTrue(xValue != yValue)
+                assertEquals(if (indexValue == Int64.zero) Int64.one else Int64(2), targetValue)
+                if (flagValue == Int64.one) {
+                    assertEquals(Int64.one, xValue)
+                }
+            }
         } finally {
             model.close()
         }

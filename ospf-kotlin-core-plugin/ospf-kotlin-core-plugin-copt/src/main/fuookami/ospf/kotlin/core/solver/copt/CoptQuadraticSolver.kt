@@ -496,7 +496,8 @@ private class CoptQuadraticSolverImpl(
                         } else {
                             0.0
                         }
-                    )
+                    ),
+                    terminationReason = terminationReason
                 )
                 when (val result = callBack?.execIfContain(
                     point = Point.AnalyzingSolution,
@@ -534,7 +535,13 @@ private class CoptQuadraticSolverImpl(
 
                     else -> {}
                 }
-                failByStatus(status)
+                terminationReason?.let { reason ->
+                    output = status.toSolveReport(
+                        solveTime = coptModel.get(COPT.DoubleAttr.SolvingTime).seconds,
+                        terminationReason = reason
+                    )
+                    ok
+                } ?: failByStatus(status)
             }
         } catch (e: CoptException) {
             solverSolvingException(e.message)

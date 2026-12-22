@@ -172,16 +172,40 @@ fun <V> SolveReport<V>.withDiagnostics(
  * @param model 线性模型 / Linear model
  * @param config 求解器配置 / Solver configuration
  * @param descriptor backend 描述符 / Backend descriptor
+ * @param additionalEffectiveParameters 本次调用的额外生效参数 / Additional effective parameters for this call
+ * @param randomSeed 本次调用的随机种子 / Random seed for this call
+ * @param deterministic 本次调用是否要求确定性 / Whether this call requires deterministic execution
  * @return enriched report / 增强后的报告
  */
 fun SolveReport<Flt64>.withLinearBackendMetadata(
     model: LinearTriadModelView,
     config: SolverConfig,
-    descriptor: SolverDescriptor
+    descriptor: SolverDescriptor,
+    additionalEffectiveParameters: Map<String, String> = emptyMap(),
+    randomSeed: Long? = null,
+    deterministic: Boolean? = null
 ): SolveReport<Flt64> {
+    val baseProvenance = provenance ?: solverProvenance(descriptor, config)
+    val baseConfiguration = baseProvenance.configuration ?: config.configurationSnapshot()
+    val perCallParameters = additionalEffectiveParameters.map { (name, value) ->
+        BackendParameter(
+            name = "perCall.$name",
+            value = BackendParameterValue.Text(value)
+        )
+    }
+    val effectiveConfiguration = baseConfiguration.copy(
+        parameters = (baseConfiguration.parameters + perCallParameters).sortedBy { it.name }
+    )
+    val effectiveProvenance = baseProvenance.copy(
+        effectiveParameters = (baseProvenance.effectiveParameters + additionalEffectiveParameters).toSortedMap(),
+        configuration = effectiveConfiguration,
+        randomSeed = randomSeed ?: baseProvenance.randomSeed,
+        deterministic = deterministic ?: baseProvenance.deterministic
+    )
+    val fingerprints = linearSolveFingerprints(model, config, descriptor)
     return copy(
-        provenance = provenance ?: solverProvenance(descriptor, config),
-        fingerprints = linearSolveFingerprints(model, config, descriptor)
+        provenance = effectiveProvenance,
+        fingerprints = fingerprints.copy(configuration = effectiveConfiguration.fingerprint())
     ).withModelDiagnostics(model)
 }
 

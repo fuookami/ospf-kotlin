@@ -57,7 +57,22 @@ mvn -pl ospf-kotlin-benchmark -Pbench -DskipTests exec:java "-Dexec.args=.*Const
 ```
 
 CP 夹具的可移植 smoke 刻意使用 Fake solver，并提供固定、可选和可变时长 interval 的 exact MIP 降阶构建基准；
-SCIP 原生求解耗时、节点数和峰值内存仍需由插件集成套件单独记录。
+SCIP 求解耗时与 heap 对比见下方 MIP-backed 基准；节点数仍需由插件集成证据记录。
+
+使用 SCIP 比较预构建的 direct MIP 与 MIP-backed CP，覆盖 direct、scheduling、optional interval 和 variable duration：
+
+```powershell
+mvn -B -ntp -pl ospf-kotlin-benchmark -am -Pbench,bench-solvers -DskipTests compile
+$timing = Join-Path $env:TEMP "ospf-cp-mip-timing.json"
+mvn -pl ospf-kotlin-benchmark -Pbench,bench-solvers -DskipTests exec:java `
+  "-Dexec.args=.*MipBackedConstraintProgrammingBenchmark.* small,medium,large 1 5 30 json $timing - direct,scheduling,optional,variable"
+$heap = Join-Path $env:TEMP "ospf-cp-mip-heap.json"
+mvn -pl ospf-kotlin-benchmark -Pbench,bench-solvers -DskipTests exec:java `
+  "-Dexec.args=.*MipBackedConstraintProgrammingBenchmark.* small,medium,large 1 5 30 json $heap fuookami.ospf.kotlin.benchmark.constraintprogramming.SampledHeapProfiler direct,scheduling,optional,variable"
+```
+
+基准将 SCIP 固定为单线程、种子 0，在 `@Setup` 校验目标一致，使用 5 次预热和 30 次测量；命令会遍历所有 dataset/fixture 组合。
+计时轮提供 p50/p95；独立 heap 轮每 0.1 ms 采样 Java heap，不用于延迟比较，也不包含 SCIP native/off-heap 内存。
 
 运行表达式中间变量实现对比（需 `bench-solvers` profile 与原生求解器库）：
 

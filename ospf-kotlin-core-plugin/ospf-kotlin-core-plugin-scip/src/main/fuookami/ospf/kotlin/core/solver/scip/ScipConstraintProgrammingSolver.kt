@@ -12,6 +12,9 @@ import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import jscip.Scip
+import jscip.Event
+import jscip.EventHandler
+import jscip.EventMask
 import jscip.SCIP_Status
 import fuookami.ospf.kotlin.utils.error.ErrorCode
 import fuookami.ospf.kotlin.utils.functional.Failed
@@ -29,6 +32,7 @@ import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgram
 import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgrammingSolveOptions
 import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgrammingSolver
 import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgrammingSolution
+import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgrammingSolutionRevalidation
 import fuookami.ospf.kotlin.core.solver.constraint_programming.ConstraintProgrammingSolverOutput
 import fuookami.ospf.kotlin.core.solver.config.SCIPSolverConfig
 import fuookami.ospf.kotlin.core.solver.output.ConstraintProgrammingConflict
@@ -80,10 +84,40 @@ private fun stableRuntimeVersion(value: String?): String? {
 }
 
 private fun runtimeNativeVersion(): String {
-    return stableRuntimeVersion(System.getProperty("ospf.scip.native.version"))
+    return runtimeScipVersionFromBinding()
+        ?: stableRuntimeVersion(System.getProperty("ospf.scip.native.version"))
         ?: stableRuntimeVersion(System.getProperty("scip.version"))
         ?: stableRuntimeVersion(System.getenv("SCIP_VERSION"))
         ?: UNKNOWN_RUNTIME_VERSION
+}
+
+/** Runtime SCIP version reported by the loaded JSCIP binding; null when the binding is too old. / 已加载 JSCIP binding 报告的 SCIP 版本；旧 binding 返回 null。 */
+private fun runtimeScipVersionFromBinding(): String? {
+    // Accessing ScipSolver.loadedLibrary initializes its companion, which attempts to load the
+    // configured JSCIP native library. Never reflect into native JSCIP methods before this:
+    // SCIPJNIJNI.<clinit> would fail and poison the class for the rest of the JVM. /
+    // 访问 ScipSolver.loadedLibrary 会初始化其伴生对象并尝试加载配置的 JSCIP 原生库。
+    // 在此之前不得反射调用 JSCIP native 方法：SCIPJNIJNI.<clinit> 会失败并在整个 JVM 生命周期内污染该类。
+    if (!ScipSolver.loadedLibrary) {
+        return null
+    }
+    return runCatching {
+        val scipClass = Class.forName("jscip.Scip")
+        val value = scipClass.getMethod("getRuntimeScipVersion").invoke(null) as? String
+        stableRuntimeVersion(value)
+    }.getOrNull()
+}
+
+/** SCIP API version reported by the loaded JSCIP binding; null when the binding is too old. / 已加载 JSCIP binding 报告的 SCIP API 版本；旧 binding 返回 null。 */
+private fun runtimeScipApiVersion(): String? {
+    if (!ScipSolver.loadedLibrary) {
+        return null
+    }
+    return runCatching {
+        val scipClass = Class.forName("jscip.Scip")
+        val value = scipClass.getMethod("getCompiledScipApiVersion").invoke(null) as? Int
+        value?.toString()
+    }.getOrNull()
 }
 
 private fun runtimePluginVersion(): String {
@@ -179,7 +213,18 @@ private fun runtimeDependencyPath(library: Path, fileName: String): Path? {
     return null
 }
 
+private val loadedRuntimeLibraryIdentity = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
 private fun runtimeLibraryIdentity(): String {
+    // Hashing jscip/libscip costs ~50-100ms; the genuinely loaded native library is stable for the
+    // JVM lifetime, so cache its identity. When the library is not loaded (tests pointing
+    // ospf.scip.library at temporary files), recompute so identity still tracks those files. /
+    // 对 jscip/libscip 做哈希约需 50-100ms；真实已加载的原生库在 JVM 生命周期内稳定，因此缓存其身份。
+    // 原生库未加载时（测试将 ospf.scip.library 指向临时文件）仍每次重算，使身份跟随这些文件。
+    val loaded = ScipSolver.loadedLibrary
+    if (loaded) {
+        loadedRuntimeLibraryIdentity.get()?.let { return it }
+    }
     val library = runtimeLibraryLocation().path
     if (library == null) {
         return UNKNOWN_RUNTIME_VERSION
@@ -212,10 +257,14 @@ private fun runtimeLibraryIdentity(): String {
         val dependency = runtimeDependencyPath(library, name)
         "$name:sha256:${dependency?.let(::digest) ?: "unknown"}"
     }
-    return buildList {
+    val identity = buildList {
         add("jscip:sha256:$primary")
         addAll(dependencies)
     }.joinToString("|")
+    if (loaded) {
+        loadedRuntimeLibraryIdentity.compareAndSet(null, identity)
+    }
+    return identity
 }
 
 private data class LegacyRuntimeLibraryLocation(
@@ -370,7 +419,10 @@ private fun legacyRuntimeFingerprint(
  * @return exact legacy runtime fingerprint candidates / 精确的 legacy 运行时指纹候选集合
  */
 fun scipRuntimeFingerprintLegacyV1Candidates(): Set<String> {
-    val bindingVersion = ScipBindingCapabilityAssessmentProvider.current().bindingVersion
+    // Legacy candidates stay pinned to the historical binding baseline, independent of the runtime
+    // binding currently loaded, so checkpoints produced by jscip-1.0.0 remain matchable. /
+    // legacy 候选固定使用历史 binding 基线，与当前运行时 binding 无关，从而 jscip-1.0.0 产生的 checkpoint 仍可匹配。
+    val bindingVersion = "jscip-${ScipBindingProbe.LEGACY_BINDING_VERSION}"
     val fingerprints = linkedSetOf<String>()
     val pathLibraryIdentity = legacyPathRuntimeLibraryIdentity()
     legacyPathRuntimePluginVersions().forEach { pluginVersion ->
@@ -400,20 +452,36 @@ fun scipRuntimeFingerprintLegacyV1Candidates(): Set<String> {
  */
 fun scipRuntimeFingerprint(): String {
     val binding = ScipBindingCapabilityAssessmentProvider.current()
+    val components = mutableListOf(
+        "solverId=scip-cp",
+        "backend=SCIP",
+        "nativeVersion=${runtimeNativeVersion()}",
+        "bindingVersion=${binding.bindingVersion}",
+        "pluginVersion=${runtimePluginVersion()}",
+        "nativeLibraryIdentity=${runtimeLibraryIdentity()}"
+    )
+    // SCIP API version is only available when the runtime binding exposes it; old bindings keep
+    // the previous canonical form so their existing checkpoint fingerprints remain unchanged. /
+    // 仅在运行时 binding 暴露 SCIP API 版本时加入该字段；旧 binding 保持既有规范形式，使已有 checkpoint 指纹不变。
+    runtimeScipApiVersion()?.let { components.add("scipApiVersion=$it") }
     return "scip-runtime-2:" + SolveFingerprinting.sha256(
-        listOf(
-            "solverId=scip-cp",
-            "backend=SCIP",
-            "nativeVersion=${runtimeNativeVersion()}",
-            "bindingVersion=${binding.bindingVersion}",
-            "pluginVersion=${runtimePluginVersion()}",
-            "nativeLibraryIdentity=${runtimeLibraryIdentity()}"
-        ).joinToString("|"),
+        components.joinToString("|"),
         schemaVersion = "scip-runtime-2"
     ).value
 }
 
 /** SCIP CP 求解器。 / SCIP CP solver.
+ *
+ * Probing and reoptimization boundaries: this solve path does not call the JSCIP probing or
+ * reoptimization APIs; terminal states, proof status and conflict evidence always come from the
+ * full SCIP solve. The runtime binding probe only declares probing / objective-only reoptimization
+ * as available capabilities; reoptimization bounds/constraints are never enabled, and probing
+ * evidence (when a future path uses it) can only inform propagation/cutoff/candidate evidence,
+ * never a terminal CP/MIP status or Verified IIS. /
+ * probing 与 reoptimization 边界：当前求解路径不调用 JSCIP 的 probing/reoptimization API；终态、proof 与冲突
+ * 证据全部来自完整 SCIP solve。运行时 binding 探测仅按项声明 probing / objective-only reoptimization 可用；
+ * reoptimization 的 bounds/constraints 永不启用；probing 证据（若未来使用）只能用于传播/cutoff/候选证据，
+ * 不得产生终态 CP/MIP 或 Verified IIS。
  *
  * @property sparseDomainLimit Maximum sparse-domain expansion size. / 稀疏值域展开规模上限。
  * @property decompositionLimit Maximum decomposition size for global constraints. / 全局约束分解规模上限。
@@ -544,16 +612,130 @@ private class ScipConstraintProgrammingSession(
     private val descriptor: SolverDescriptor,
     private val sparseDomainLimit: Int,
     private val decompositionLimit: Int
-) : ScipSolver(), ConstraintProgrammingSession {
+) : ScipSolver(), ConstraintProgrammingSession, ScipConstraintProgrammingSessionDiagnosticSource {
 
     private var closed = false
     private var nativeInitialized = false
     private var compiled: ScipConstraintProgrammingCompiledModel? = null
     private var configuredThreadCount: Int? = null
     private var configuredRandomSeed: Long? = null
+    private var state: ScipConstraintProgrammingSessionState = ScipConstraintProgrammingSessionState.Created
+    private val stateHistory = ArrayList<ScipConstraintProgrammingSessionState>().apply {
+        add(ScipConstraintProgrammingSessionState.Created)
+    }
+    private var compileGeneration = 0
+    private var artifactRegistry: ScipConstraintProgrammingArtifactRegistry? = null
+    private val artifactRegistryHistory = ArrayList<ScipConstraintProgrammingArtifactRegistry>()
+    private var stateHandler: EventHandler? = null
+    private var nodeFocusCount = 0
+    private var reuseKey: String? = null
+    private var reuseCount = 0
 
     override val isClosed: Boolean
         get() = closed
+
+    override fun diagnostics(): ScipConstraintProgrammingSessionDiagnostics {
+        return ScipConstraintProgrammingSessionDiagnostics(
+            state = state,
+            stateHistory = stateHistory.toList(),
+            registry = artifactRegistry,
+            registryHistory = artifactRegistryHistory.toList(),
+            nodesFocused = nodeFocusCount,
+            nativeModelReuseCount = reuseCount
+        )
+    }
+
+    private fun transition(next: ScipConstraintProgrammingSessionState) {
+        if (state == ScipConstraintProgrammingSessionState.Closed || state == next) {
+            return
+        }
+        state = next
+        stateHistory += next
+    }
+
+    private fun recordArtifactRegistry(compiledModel: ScipConstraintProgrammingCompiledModel) {
+        compileGeneration++
+        val registry = ScipConstraintProgrammingArtifactRegistry(
+            generation = compileGeneration,
+            variableIds = compiledModel.variables.keys.mapTo(linkedSetOf()) { it.value },
+            constraintIds = compiledModel.constraints.keys.mapTo(linkedSetOf()) { it.value },
+            intervalIds = compiledModel.intervals.keys.mapTo(linkedSetOf()) { it.value },
+            activationIds = compiledModel.activations.keys.toSet(),
+            artifactIds = compiledModel.artifacts.keys.toSet(),
+            artifactOrigins = compiledModel.artifacts.mapValues { it.value.originId }
+        )
+        artifactRegistry = registry
+        artifactRegistryHistory += registry
+    }
+
+    private fun installStateHandler() {
+        val handler = object : EventHandler(
+            scip,
+            "ospf-cp-session-state",
+            "records Compiled/Transformed/Solving session states",
+            EventMask.PRESOLVE_ROUND or EventMask.NODE_FOCUSED
+        ) {
+            override fun execute(event: Event) {
+                if (EventMask.matches(event.type, EventMask.NODE_FOCUSED)) {
+                    nodeFocusCount++
+                }
+                if (state == ScipConstraintProgrammingSessionState.Compiled) {
+                    transition(ScipConstraintProgrammingSessionState.Transformed)
+                }
+                if (EventMask.matches(event.type, EventMask.NODE_FOCUSED) &&
+                    state == ScipConstraintProgrammingSessionState.Transformed
+                ) {
+                    transition(ScipConstraintProgrammingSessionState.Solving)
+                }
+            }
+        }
+        handler.include()
+        stateHandler = handler
+    }
+
+    private fun terminalState(output: ConstraintProgrammingSolverOutput): ScipConstraintProgrammingSessionState {
+        val reason = output.report?.terminationReason
+        return when {
+            output is ConstraintProgrammingUnknownOutput -> ScipConstraintProgrammingSessionState.Interrupted
+            reason == TerminationReason.TimeLimit ||
+                reason == TerminationReason.NodeLimit ||
+                reason == TerminationReason.IterationLimit ||
+                reason == TerminationReason.SolutionLimit ||
+                reason == TerminationReason.ObjectiveLimit ||
+                reason == TerminationReason.Cancelled ||
+                reason == TerminationReason.Interrupted -> ScipConstraintProgrammingSessionState.Interrupted
+            else -> ScipConstraintProgrammingSessionState.Solved
+        }
+    }
+
+    private fun compileKey(
+        assumptions: List<BooleanLiteral>,
+        fixedValues: Map<VariableId, Int64>,
+        diagnosticMode: Boolean,
+        activeActivationIds: Set<String>?
+    ): String {
+        val assumptionKey = assumptions.joinToString(separator = ",", prefix = "[", postfix = "]") { literal ->
+            if (literal.isConstant) {
+                "c:${literal.constant}"
+            } else {
+                "v:${literal.variableId?.value}:${literal.negated}"
+            }
+        }
+        val fixedKey = fixedValues.entries.sortedBy { it.key.value }.joinToString(separator = ",", prefix = "[", postfix = "]") { entry ->
+            "${entry.key.value}=${entry.value}"
+        }
+        val activationKey = activeActivationIds?.sorted()?.joinToString(separator = ",", prefix = "[", postfix = "]") ?: "all"
+        return "mode=$diagnosticMode;act=$activationKey;fixed=$fixedKey;assumptions=$assumptionKey"
+    }
+
+    private fun freeTransformForReuse(): Boolean {
+        return try {
+            scip.freeTransform()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     override suspend fun solve(
         assumptions: List<BooleanLiteral>,
@@ -564,69 +746,137 @@ private class ScipConstraintProgrammingSession(
             return Failed(ErrorCode.ApplicationStopped, "SCIP CP session 已关闭 / SCIP CP session is closed")
         }
         if (options.cancellationToken?.isCancellationRequested == true) {
+            transition(ScipConstraintProgrammingSessionState.Interrupted)
             return ok(ConstraintProgrammingUnknownOutput(TerminationReason.Cancelled))
         }
         val started = System.nanoTime()
-        closeCurrentNativeModel()
-        val initialized = initNative()
-        if (initialized.failed) {
-            return propagate(initialized)
-        }
-        val configured = configure()
-        if (configured.failed) {
-            closeCurrentNativeModel()
-            return propagate(configured)
-        }
-        val buildProgress = reportProgress(
-            stage = SolverStages.ModelBuilding,
-            progressInStage = 0,
-            overallProgress = 0,
-            subStage = SolverSubStage(
-                key = "compile",
-                defaultTemplate = "编译 CP 模型",
-                messageKey = "i18n.ospf.substage.cp_compile"
+        val diagnosticMode = options.collectConflict || options.conflictActivationIds != null
+        val currentCompileKey = compileKey(assumptions, fixedValues, diagnosticMode, options.conflictActivationIds)
+        var keepNativeModel = false
+        // Reuse needs freeTransform; legacy jscip-1.0.0 bindings lack it, so they keep rebuilding. /
+        // 复用需要 freeTransform；旧 jscip-1.0.0 binding 缺少该方法，因此保持每次 rebuild。
+        val reuseSupported = ScipBindingCapabilityAssessmentProvider.current().reusableOriginalModel
+        val canReuse = reuseSupported &&
+            compiled != null &&
+            nativeInitialized &&
+            reuseKey == currentCompileKey &&
+            state == ScipConstraintProgrammingSessionState.Solved
+        if (canReuse) {
+            // Original-model reuse: free only the previous transformed problem and keep the compiled
+            // original model with its stable handles, then re-apply parameters/hints and solve. /
+            // original-model 复用：只释放上一次 transformed problem，保留已编译 original model 与稳定句柄，
+            // 再重新应用参数/hints 并求解。
+            if (!freeTransformForReuse()) {
+                reuseKey = null
+                closeCurrentNativeModel()
+                return Failed(
+                    ErrorCode.OREngineModelingException,
+                    "SCIP CP original-model reuse 失败：freeTransform 失败 / SCIP CP original-model reuse failed: freeTransform failed"
+                )
+            }
+            val configured = configure()
+            if (configured.failed) {
+                reuseKey = null
+                closeCurrentNativeModel()
+                return propagate(configured)
+            }
+            val hintResult = applyHint(hints)
+            if (hintResult.failed) {
+                reuseKey = null
+                closeCurrentNativeModel()
+                return propagate(hintResult)
+            }
+            reuseCount++
+            nodeFocusCount = 0
+            transition(ScipConstraintProgrammingSessionState.Transformed)
+            val reusedProgress = reportProgress(
+                stage = SolverStages.ModelBuilding,
+                progressInStage = 100,
+                overallProgress = 30,
+                subStage = SolverSubStage(
+                    key = "reused",
+                    defaultTemplate = "复用已编译 CP 模型",
+                    messageKey = "i18n.ospf.substage.cp_compiled"
+                )
             )
-        )
-        if (buildProgress.failed) {
+            if (reusedProgress.failed) {
+                reuseKey = null
+                closeCurrentNativeModel()
+                return propagate(reusedProgress)
+            }
+        } else {
+            reuseKey = null
             closeCurrentNativeModel()
-            return propagate(buildProgress)
-        }
-        val compiler = ScipConstraintProgrammingCompiler(
-            scip = scip,
-            snapshot = snapshot,
-            sparseDomainLimit = sparseDomainLimit,
-            decompositionLimit = decompositionLimit
-        )
-        val compiledResult = compiler.compile(
-            assumptions = assumptions,
-            fixedValues = fixedValues,
-            diagnosticMode = options.collectConflict || options.conflictActivationIds != null,
-            activeActivationIds = options.conflictActivationIds
-        )
-        if (compiledResult.failed) {
-            compiler.cleanup()
-            closeCurrentNativeModel()
-            return propagate(compiledResult)
-        }
-        compiled = compiledResult.value
-        val compiledProgress = reportProgress(
-            stage = SolverStages.ModelBuilding,
-            progressInStage = 100,
-            overallProgress = 30,
-            subStage = SolverSubStage(
-                key = "compiled",
-                defaultTemplate = "CP 模型编译完成",
-                messageKey = "i18n.ospf.substage.cp_compiled"
+            val initialized = initNative()
+            if (initialized.failed) {
+                return propagate(initialized)
+            }
+            val configured = configure()
+            if (configured.failed) {
+                closeCurrentNativeModel()
+                return propagate(configured)
+            }
+            val buildProgress = reportProgress(
+                stage = SolverStages.ModelBuilding,
+                progressInStage = 0,
+                overallProgress = 0,
+                subStage = SolverSubStage(
+                    key = "compile",
+                    defaultTemplate = "编译 CP 模型",
+                    messageKey = "i18n.ospf.substage.cp_compile"
+                )
             )
-        )
-        if (compiledProgress.failed) {
-            closeCurrentNativeModel()
-            return propagate(compiledProgress)
-        }
-        val hintResult = applyHint(hints)
-        if (hintResult.failed) {
-            closeCurrentNativeModel()
-            return propagate(hintResult)
+            if (buildProgress.failed) {
+                closeCurrentNativeModel()
+                return propagate(buildProgress)
+            }
+            val compiler = ScipConstraintProgrammingCompiler(
+                scip = scip,
+                snapshot = snapshot,
+                sparseDomainLimit = sparseDomainLimit,
+                decompositionLimit = decompositionLimit
+            )
+            val compiledResult = compiler.compile(
+                assumptions = assumptions,
+                fixedValues = fixedValues,
+                diagnosticMode = diagnosticMode,
+                activeActivationIds = options.conflictActivationIds
+            )
+            if (compiledResult.failed) {
+                compiler.cleanup()
+                closeCurrentNativeModel()
+                return propagate(compiledResult)
+            }
+            val compiledModel = compiledResult.value
+            if (compiledModel == null) {
+                compiler.cleanup()
+                closeCurrentNativeModel()
+                return Failed(ErrorCode.ApplicationError, "SCIP CP 编译结果为空 / SCIP CP compiled model is empty")
+            }
+            compiled = compiledModel
+            val compiledProgress = reportProgress(
+                stage = SolverStages.ModelBuilding,
+                progressInStage = 100,
+                overallProgress = 30,
+                subStage = SolverSubStage(
+                    key = "compiled",
+                    defaultTemplate = "CP 模型编译完成",
+                    messageKey = "i18n.ospf.substage.cp_compiled"
+                )
+            )
+            if (compiledProgress.failed) {
+                closeCurrentNativeModel()
+                return propagate(compiledProgress)
+            }
+            val hintResult = applyHint(hints)
+            if (hintResult.failed) {
+                closeCurrentNativeModel()
+                return propagate(hintResult)
+            }
+            recordArtifactRegistry(compiledModel)
+            nodeFocusCount = 0
+            transition(ScipConstraintProgrammingSessionState.Compiled)
+            installStateHandler()
         }
         val cancellationWatcher = startCancellationWatcher()
         return try {
@@ -643,9 +893,21 @@ private class ScipConstraintProgrammingSession(
             if (solvingProgress.failed) {
                 propagate(solvingProgress)
             } else if (options.cancellationToken?.isCancellationRequested == true) {
+                transition(ScipConstraintProgrammingSessionState.Interrupted)
                 unknown(started, TerminationReason.Cancelled)
             } else {
                 scip.solve()
+                // SCIP transforms the problem inside SCIPsolve; the event handler records
+                // Transformed/Solving when presolving rounds or a focused node are reported.
+                // Fall back to the adapter-side phase order when SCIP emits no such event. /
+                // SCIP 在 SCIPsolve 内完成 transform；事件 handler 在 presolve round/节点聚焦时记录
+                // Transformed/Solving；SCIP 未发出此类事件时按 adapter 阶段顺序补记。
+                if (state == ScipConstraintProgrammingSessionState.Compiled) {
+                    transition(ScipConstraintProgrammingSessionState.Transformed)
+                }
+                if (state == ScipConstraintProgrammingSessionState.Transformed) {
+                    transition(ScipConstraintProgrammingSessionState.Solving)
+                }
                 val extracted = extract(started, assumptions)
                 if (extracted.failed) {
                     propagate(extracted)
@@ -663,20 +925,44 @@ private class ScipConstraintProgrammingSession(
                     )
                     if (completedProgress.failed) {
                         propagate(completedProgress)
-                    } else if (result is ConstraintProgrammingInfeasibleOutput &&
-                        options.shrinkConflict &&
-                        (assumptions.isNotEmpty() || result.conflict?.activationIds?.isNotEmpty() == true)
-                    ) {
-                        closeCurrentNativeModel()
-                        shrinkConflict(result, assumptions)
                     } else {
-                        ok(result)
+                        val output: Ret<ConstraintProgrammingSolverOutput> =
+                            if (result is ConstraintProgrammingInfeasibleOutput &&
+                                options.shrinkConflict &&
+                                (assumptions.isNotEmpty() || result.conflict?.activationIds?.isNotEmpty() == true)
+                            ) {
+                                closeCurrentNativeModel()
+                                shrinkConflict(result, assumptions)
+                            } else {
+                                ok(result)
+                            }
+                        if (output is fuookami.ospf.kotlin.utils.functional.Ok) {
+                            output.value?.let {
+                                transition(terminalState(it))
+                                if (state == ScipConstraintProgrammingSessionState.Solved &&
+                                    reuseSupported &&
+                                    compiled != null &&
+                                    nativeInitialized
+                                ) {
+                                    keepNativeModel = true
+                                    reuseKey = currentCompileKey
+                                } else {
+                                    reuseKey = null
+                                }
+                            }
+                        } else {
+                            reuseKey = null
+                        }
+                        output
                     }
                 }
             }
         } catch (_: CancellationException) {
+            reuseKey = null
+            transition(ScipConstraintProgrammingSessionState.Interrupted)
             unknown(started, TerminationReason.Cancelled)
         } catch (error: Throwable) {
+            reuseKey = null
             Failed(
                 ErrorCode.OREngineSolvingException,
                 "SCIP CP 求解失败：${error.message ?: error::class.simpleName} / " +
@@ -684,7 +970,9 @@ private class ScipConstraintProgrammingSession(
             )
         } finally {
             stopCancellationWatcher(cancellationWatcher)
-            closeCurrentNativeModel()
+            if (!keepNativeModel) {
+                closeCurrentNativeModel()
+            }
         }
     }
 
@@ -693,6 +981,7 @@ private class ScipConstraintProgrammingSession(
             return
         }
         closed = true
+        transition(ScipConstraintProgrammingSessionState.Closed)
         closeCurrentNativeModel()
         if (nativeInitialized) {
             super.close()
@@ -758,7 +1047,7 @@ private class ScipConstraintProgrammingSession(
 
     private fun configure(): Ret<Unit> {
         return try {
-            scip.hideOutput(!options.logEnabled)
+            scip.hideOutput(!(options.logEnabled ?: false))
             options.timeLimit?.let {
                 scip.setRealParam(
                     "limits/time",
@@ -859,6 +1148,19 @@ private class ScipConstraintProgrammingSession(
         if (extracted.failed) {
             return propagate(extracted)
         }
+        // Final CP revalidation before publishing a feasible/optimal report: the integer solution
+        // must satisfy the original variable domains, intervals and constraints. Diagnostic modes
+        // (conflict collection / activation relaxation) intentionally disable some constraints and
+        // widen domains for shrink trials, so revalidation applies only to normal solves. /
+        // 发布可行/最优报告前做最终 CP 复验：整数解必须满足原始变量值域、interval 与全部 CP 约束。
+        // 诊断模式（conflict 收集 / activation 松弛）会为 shrink 试验有意关闭部分约束并放宽值域，
+        // 因此最终复验仅用于普通求解。
+        if (!options.collectConflict && options.conflictActivationIds == null) {
+            val revalidated = ConstraintProgrammingSolutionRevalidation.validate(snapshot, extracted.value!!)
+            if (revalidated.failed) {
+                return propagate(revalidated)
+            }
+        }
         val optimal = status == SCIP_Status.SCIP_STATUS_OPTIMAL
         val exactObjective = if (snapshot.objectives.isEmpty()) {
             null
@@ -947,6 +1249,7 @@ private class ScipConstraintProgrammingSession(
             proof = SolveProof(status = proof, kind = "scip-cp"),
             statistics = SolveStatistics(
                 solveTime = (scip.solvingTime).seconds,
+                nodes = nodeFocusCount.toULong(),
                 bestBound = bestBound,
                 gap = gap
             ),
@@ -962,7 +1265,10 @@ private class ScipConstraintProgrammingSession(
                     "nativeLibraryLoadMode" to runtimeLibraryLoadMode(),
                     "nativeLibraryIdentity" to runtimeLibraryIdentity(),
                     "bindingVersion" to ScipBindingCapabilityAssessmentProvider.current().bindingVersion,
-                    "pluginVersion" to runtimePluginVersion()
+                    "pluginVersion" to runtimePluginVersion(),
+                    "scipRuntimeVersion" to runtimeNativeVersion(),
+                    "scipApiVersion" to (runtimeScipApiVersion() ?: UNKNOWN_RUNTIME_VERSION),
+                    "bindingCapabilities" to ScipBindingCapabilityAssessmentProvider.current().summary()
                 )
             ),
             fingerprints = reportFingerprints()
@@ -1368,6 +1674,9 @@ private class ScipConstraintProgrammingSession(
     private fun closeCurrentNativeModel() {
         // JSCIP 求解结束后不允许释放原始变量和约束；直接释放整个 problem，下一轮重新创建实例。
         // JSCIP does not permit releasing original variables and constraints after solve; free the whole problem and rebuild it next round.
+        // The session state event handler is owned by the native SCIP instance and is freed with it. /
+        // session 状态事件 handler 由原生 SCIP 实例持有并随其释放。
+        stateHandler = null
         if (nativeInitialized) {
             try {
                 super.close()

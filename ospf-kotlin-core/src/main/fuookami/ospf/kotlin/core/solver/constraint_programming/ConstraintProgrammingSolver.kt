@@ -33,7 +33,7 @@ import fuookami.ospf.kotlin.core.solver.report.VariableId
  * @property deterministic 是否使用确定性模式 / Whether to use deterministic mode
  * @property relativeObjectiveGap 相对目标间隙 / Relative objective gap
  * @property absoluteObjectiveGap 绝对目标间隙 / Absolute objective gap
- * @property logEnabled 是否输出日志 / Whether logging is enabled
+ * @property logEnabled 是否输出日志；null 表示使用后端默认值 / Whether logging is enabled; null keeps the backend default
  * @property backendConfiguration 后端配置 / Backend configuration
  * @property configurationFingerprint 可审计的有效配置指纹 / Auditable effective-configuration fingerprint
  */
@@ -54,8 +54,8 @@ data class ConstraintProgrammingSolveOptions(
     val conflictActivationIds: Set<String>? = null,
     val deterministic: Boolean = false,
     val relativeObjectiveGap: Flt64? = null,
-    val absoluteObjectiveGap: Flt64? = null,
-    val logEnabled: Boolean = false,
+     val absoluteObjectiveGap: Flt64? = null,
+     val logEnabled: Boolean? = null,
     val backendConfiguration: BackendConfiguration? = null,
     val configurationFingerprint: String? = null
 )

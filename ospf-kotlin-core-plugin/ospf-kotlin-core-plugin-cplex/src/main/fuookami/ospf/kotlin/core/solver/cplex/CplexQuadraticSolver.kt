@@ -503,7 +503,8 @@ private class CplexQuadraticSolverImpl(
                     gap(obj, possibleBestObj)
                 } else {
                     Flt64.zero
-                }
+                },
+                terminationReason = terminationReason
             )
 
             when (val result = callBack?.execIfContain(
@@ -542,8 +543,13 @@ private class CplexQuadraticSolverImpl(
 
                 else -> {}
             }
-            failByStatus(status)
+            terminationReason?.let { reason ->
+                output = status.toSolveReport(
+                    solveTime = cplex.cplexTime.seconds,
+                    terminationReason = reason
+                )
+                ok
+            } ?: failByStatus(status)
         }
     }
 }
-

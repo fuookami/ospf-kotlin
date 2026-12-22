@@ -74,3 +74,18 @@ All class names (`GurobiLinearSolver`, `GurobiQuadraticSolver`, etc.) remain the
 |------------|-------|-------------|
 | `ospf-kotlin-core` | compile | Solver abstraction interfaces |
 | `com.gurobi:gurobi` | compile | Gurobi 11+ Java SDK |
+
+## Constraint Programming (MIP-backed)
+
+`Gurobi11LinearSolver` is wired into `MipBackedConstraintProgrammingSolver`; the contract IT
+(`Gurobi11ConstraintProgrammingContractIT`) and capability test are discovered by the build and the
+contract profile enables the shared feature fixtures. Local execution is **BlockedByLicense**: the
+local `GUROBI_HOME` points to Gurobi 10.0.1 and the only `gurobi.lic` is `VERSION=10`, while Gurobi 11
+requires a v11 license. The contract IT therefore fails with `No Gurobi license found` and is skipped;
+Gurobi 11 CP is not claimed as verified.
+
+Prerequisites for verification: a valid Gurobi 11 license, Gurobi 11 native libraries on `PATH`
+(`GUROBI_HOME`), and `com.gurobi:gurobi:11.0.0`. With those in place, rerun
+`Gurobi11ConstraintProgrammingContractIT`; the Gurobi 10 module
+(`ospf-kotlin-core-plugin-gurobi`) remains the verified version reference for MIP-backed CP
+(legacy differential 1/1, shared differential 1/1, exhaustive-oracle IT 4/4).

@@ -237,7 +237,7 @@ class GurobiLinearSolver(
             warmStart = true,
             solutionPool = true,
             callback = true,
-            interrupt = true
+            interrupt = false
         )
     )
 

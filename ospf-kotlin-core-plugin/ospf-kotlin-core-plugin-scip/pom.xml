@@ -16,8 +16,14 @@
         <dependency>
             <groupId>scip</groupId>
             <artifactId>jscip</artifactId>
-            <version>1.0.0</version>
+            <version>1.0.1</version>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.fuookami.ospf.kotlin</groupId>
+            <artifactId>ospf-kotlin-core-plugin-test-support</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -37,9 +43,6 @@
                         </goals>
                         <configuration>
                             <forkCount>1</forkCount>
-                            <includes>
-                                <include>**/*IT.class</include>
-                            </includes>
                         </configuration>
                     </execution>
                 </executions>

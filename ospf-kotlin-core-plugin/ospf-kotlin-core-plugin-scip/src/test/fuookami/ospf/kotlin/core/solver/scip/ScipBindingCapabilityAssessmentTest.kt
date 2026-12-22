@@ -11,14 +11,52 @@ import kotlin.test.assertTrue
 
 class ScipBindingCapabilityAssessmentTest {
     @Test
-    fun currentBindingReportsRebuildFallbackForUnavailableIncrementalApis() {
+    fun currentBindingIsProbedAtRuntimeAndDeclaresOnlyVerifiedCapabilities() {
         val assessment = ScipBindingCapabilityAssessmentProvider.current()
 
-        assertEquals("jscip-1.0.0", assessment.bindingVersion)
+        assertEquals("jscip-1.0.1", assessment.bindingVersion)
+        assertTrue(assessment.reusableOriginalModel)
         assertFalse(assessment.incrementalBoundUpdates)
-        assertFalse(assessment.probing)
+        assertTrue(assessment.probing)
+        assertTrue(assessment.reoptimizationObjectiveOnly)
+        assertFalse(assessment.reoptimizationBounds)
+        assertFalse(assessment.reoptimizationConstraints)
         assertFalse(assessment.conflictGraph)
+        assertFalse(assessment.nativeResume)
         assertEquals("model-rebuild", assessment.fallback)
+        assertTrue(assessment.reasons.any { it.contains("RejectedByEvidence") })
+        assertTrue(assessment.reasons.any { it.contains("RejectedByUpstreamApi") })
+        assertTrue(assessment.summary().contains("bindingVersion=jscip-1.0.1"))
+        assertTrue(assessment.summary().contains("reoptimizationObjectiveOnly=true"))
+    }
+
+    @Test
+    fun legacyOrMissingBindingReportsDegradeFallbackReasons() {
+        val legacy = ScipBindingCapabilityAssessmentProvider.assess(
+            Any::class.java,
+            ClassLoader.getPlatformClassLoader()
+        )
+        assertEquals("jscip-1.0.0", legacy.bindingVersion)
+        assertFalse(legacy.reusableOriginalModel)
+        assertFalse(legacy.incrementalBoundUpdates)
+        assertFalse(legacy.probing)
+        assertFalse(legacy.reoptimizationObjectiveOnly)
+        assertFalse(legacy.reoptimizationBounds)
+        assertFalse(legacy.reoptimizationConstraints)
+        assertFalse(legacy.conflictGraph)
+        assertFalse(legacy.nativeResume)
+        assertEquals("model-rebuild", legacy.fallback)
+        assertTrue(legacy.reasons.any { it.contains("no getBindingVersion") })
+        assertTrue(legacy.reasons.any { it.contains("degraded to full model-rebuild") })
+        assertTrue(legacy.reasons.any { it.contains("degraded to assumptions/shrink") })
+        assertTrue(legacy.reasons.any { it.contains("degraded to portable checkpoint/rebuild") })
+
+        val missing = ScipBindingCapabilityAssessmentProvider.assess(null, ClassLoader.getPlatformClassLoader())
+        assertEquals("jscip-unknown", missing.bindingVersion)
+        assertFalse(missing.reusableOriginalModel)
+        assertFalse(missing.probing)
+        assertFalse(missing.reoptimizationObjectiveOnly)
+        assertTrue(missing.reasons.any { it.contains("not on the runtime classpath") })
     }
 
     @Test

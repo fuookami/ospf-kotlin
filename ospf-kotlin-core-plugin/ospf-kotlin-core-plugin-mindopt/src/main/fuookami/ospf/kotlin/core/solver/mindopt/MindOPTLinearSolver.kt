@@ -53,6 +53,15 @@ class MindOPTLinearSolver(
     private val callBack: MindOPTLinearSolverCallBack? = null,
 ) : LinearSolver {
     override val name = "mindopt"
+    override val descriptor = SolverDescriptor(
+        solverId = "mindopt-mip",
+        backendName = "MindOPT MIP",
+        capabilities = SolverCapabilities(
+            modelTypes = setOf(SolverModelType.LP, SolverModelType.MIP),
+            warmStart = false,
+            interrupt = false
+        )
+    )
 
     override suspend operator fun invoke(
         model: LinearTriadModelView,

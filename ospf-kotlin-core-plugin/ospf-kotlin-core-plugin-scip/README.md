@@ -17,9 +17,11 @@ SCIP (Solving Constraint Integer Programs) solver plugin for the OSPF Kotlin fra
 | Column Generation | :white_check_mark: |
 | Benders Decomposition | :white_check_mark: |
 | Concurrent Solving | :white_check_mark: |
-| Constraint Programming snapshot solving | :white_check_mark: (exact compiler lowering) |
-| Optional interval / variable duration | :white_check_mark: (exact lowering) |
-| Native optional interval / native checkpoint | :x: (not declared) |
+| Constraint Programming snapshot solving | :white_check_mark: (supported subset; see capability boundary) |
+| Fixed-duration interval / NoOverlap | :white_check_mark: (ExactLowering) |
+| Fixed-duration/demand/capacity Cumulative | :white_check_mark: (Native) |
+| Optional interval / variable duration | :x: (structured unsupported; use core MIP-backed ExactLowering) |
+| Native optional interval / structured conflict / native checkpoint | :x: (not declared; conflict RejectedByEvidence, checkpoint RejectedByUpstreamApi) |
 | JAR-packaged Native Library | :white_check_mark: |
 | Remote Server Connection | :x: |
 
@@ -63,17 +65,19 @@ SCIP (Solving Constraint Integer Programs) solver plugin for the OSPF Kotlin fra
 implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plugin-scip:1.1.2")
 ```
 
-> **Note:** The SCIP Java binding (`jscip`) must be provided separately with `provided` scope. Ensure the SCIP native library is available in your system or packaged in the JAR.
+> **Note:** The SCIP Java binding (`scip:jscip:1.0.1`, `provided` scope) must be provided separately. The runtime binding (`jscip.dll` / `libjscip.so`) must match the JAR binding version, and `libscip` must match the SCIP version it was compiled against (SCIP 9.2.4 in this line). A JAR/native/SCIP mismatch fails fast with `IllegalStateException` from `new Scip()`; only SCIP 9.2.4 is supported/verified — 8.x/10.x are unverified and not claimed (the build does not reject them).
 
-### Native Library Loading for JAR Deployment
+### Native library loading
 
-When deploying as a JAR, use `ScipSolver.loadLibraryInJar()` to load the bundled native library:
+The native binding is resolved in this order:
 
-```kotlin
-ScipSolver.loadLibraryInJar()  // Loads native lib from JAR resources
-```
+1. `-Dospf.scip.library=<path to jscip.dll/libjscip.so>` (explicit file);
+2. `JSCIP_HOME`, `java.library.path` or `PATH` through `System.loadLibrary("jscip")`;
+3. `ScipSolver.loadLibraryInJar()` for a JAR that bundles the native libraries.
 
-For local development with system-installed SCIP, the library will be loaded automatically via JNA.
+`libscip` (from the SCIP 9.2.4 install `bin`) must be on `PATH`/`LD_LIBRARY_PATH` or next to the binding library. In this repository `JSCIP_HOME` points at the local JSCIPOpt install and `SCIP_HOME/bin` provides `libscip.dll`.
+
+The plugin probes the loaded binding at runtime (`ScipBindingCapabilityAssessmentProvider.current()`): reusable original model, probing, reoptimization objective-only/bounds/constraints, structured conflict and native resume are reported individually, never inferred from compilation. Against `jscip-1.0.1` it reports reusable model, probing and objective-only reoptimization available, bounds/constraints unsupported, and conflict/native-resume unavailable (`RejectedByEvidence` / `RejectedByUpstreamApi`). Against a legacy `jscip-1.0.0` binding the new APIs are reported false with explicit degradation reasons and the plugin keeps model rebuild, assumptions/shrink and portable checkpoint. Solver provenance and fingerprints include the binding version, SCIP runtime/API version, plugin version and the capability summary (no paths or sensitive parameters).
 
 ### Basic Solving
 
@@ -114,7 +118,7 @@ val solver = ScipLinearSolver(
 
 ### Constraint Programming capability boundary
 
-`ScipConstraintProgrammingSolver` accepts the portable CP snapshot and compiles the supported constraint family into a SCIP model. Fixed intervals, optional intervals, and variable duration are exposed as `ExactLowering`; the compiler preserves presence, start/size/end, resource, and global-constraint semantics and maps auxiliary artifacts back to source IDs. The plugin does not claim SCIP-native optional intervals, variable-duration jobs, incremental JSCIP sessions, or native checkpoint/resume. Unsupported features return a structured capability error and retain the Fake/MIP-backed fallback where declared by core.
+`ScipConstraintProgrammingSolver` accepts the portable CP snapshot and compiles the supported constraint family into a SCIP model. Only scalar fixed-duration intervals are accepted; `OptionalInterval` is not declared and optional intervals or variable-duration intervals return a structured unsupported error from `compileIntervals` (callers use the core MIP-backed solver, which declares them `ExactLowering`). `NoOverlap` is lowered with an auxiliary order binary and big-M linear constraints (`ExactLowering`). `Cumulative` uses SCIP's native cumulative constraint only when duration, demand and capacity are fixed non-negative constants (`Native`); otherwise it returns a structured unsupported error. The plugin does not claim SCIP-native optional intervals, variable-duration jobs, incremental JSCIP sessions, structured conflict extraction (`RejectedByEvidence`: SCIP 9.2.4 exposes conflict bounds only inside conflict-analysis context and has no public snapshot API), or native checkpoint/resume (`RejectedByUpstreamApi`: no public tree/cut-pool/pseudocost export-import API). Unsupported features return a structured capability error and retain the Fake/MIP-backed fallback where declared by core.
 
 ### SolveReport migration and follow-up scope
 

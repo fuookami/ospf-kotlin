@@ -4,6 +4,7 @@
 package fuookami.ospf.kotlin.core.solver
 
 import java.util.concurrent.CompletableFuture
+import kotlin.time.Duration
 import kotlin.time.TimeSource
 import kotlinx.coroutines.future.future
 import fuookami.ospf.kotlin.utils.error.Error
@@ -19,6 +20,7 @@ import fuookami.ospf.kotlin.core.solver.output.*
 import fuookami.ospf.kotlin.core.solver.report.SolveDiagnostics
 import fuookami.ospf.kotlin.core.solver.report.SolveIssue
 import fuookami.ospf.kotlin.core.solver.report.SolveIssueCategory
+import fuookami.ospf.kotlin.core.solver.report.ProblemStatus
 import fuookami.ospf.kotlin.core.solver.report.SolveReport
 import fuookami.ospf.kotlin.core.solver.report.SolveHandle
 
@@ -150,67 +152,28 @@ suspend fun AbstractLinearSolver.solveWithOptionsAndIIS(
     statusBridge.failure?.let { return propagateStatusFailure(it) }
     return when (result) {
         is Ok -> {
-            Ok(result.value)
+            if (result.value.problemStatus == ProblemStatus.Infeasible) {
+                // Report-based infeasible backends (SCIP/Gurobi/COPT/CPLEX) still require IIS analysis. /
+                // 以统一报告返回不可行的后端（SCIP/Gurobi/COPT/CPLEX）仍需进入 IIS 分析。
+                infeasibleSolverOutput(
+                    model = model,
+                    iisConfig = iisConfig,
+                    latestSolvingStatus = latestSolvingStatus,
+                    fallbackSolveTime = solveStartedAt.elapsedNow()
+                )
+            } else {
+                Ok(result.value)
+            }
         }
 
         is Failed -> {
             if (result.error.code == ErrorCode.ORModelInfeasible) {
-                when (val iisResult = computeIIS(model, this, iisConfig)) {
-                    is Ok -> {
-                        val unifiedFields = resolveInfeasibleUnifiedFields(
-                            latestStatus = latestSolvingStatus,
-                            fallbackSolveTime = solveStartedAt.elapsedNow()
-                        )
-                        Ok(
-                            LinearInfeasibleSolverOutput(
-                                iis = iisResult.value,
-                                iterations = unifiedFields.iterations,
-                                nodeCount = unifiedFields.nodeCount,
-                                bestBound = unifiedFields.bestBound,
-                                mipGap = unifiedFields.mipGap,
-                                solveTime = unifiedFields.solveTime
-                            )
-                        )
-                    }
-
-                    is Failed -> {
-                        val unifiedFields = resolveInfeasibleUnifiedFields(
-                            latestStatus = latestSolvingStatus,
-                            fallbackSolveTime = solveStartedAt.elapsedNow()
-                        )
-                        Ok(
-                            LinearInfeasibleSolverOutput(
-                                iis = snapshotLinearIisModel(model),
-                                iisAvailable = false,
-                                iterations = unifiedFields.iterations,
-                                nodeCount = unifiedFields.nodeCount,
-                                bestBound = unifiedFields.bestBound,
-                                mipGap = unifiedFields.mipGap,
-                                solveTime = unifiedFields.solveTime,
-                                diagnostics = iisFailureDiagnostics(iisResult.error)
-                            )
-                        )
-                    }
-
-                    is Fatal -> {
-                        val unifiedFields = resolveInfeasibleUnifiedFields(
-                            latestStatus = latestSolvingStatus,
-                            fallbackSolveTime = solveStartedAt.elapsedNow()
-                        )
-                        Ok(
-                            LinearInfeasibleSolverOutput(
-                                iis = snapshotLinearIisModel(model),
-                                iisAvailable = false,
-                                iterations = unifiedFields.iterations,
-                                nodeCount = unifiedFields.nodeCount,
-                                bestBound = unifiedFields.bestBound,
-                                mipGap = unifiedFields.mipGap,
-                                solveTime = unifiedFields.solveTime,
-                                diagnostics = iisFailureDiagnostics(iisResult.errors)
-                            )
-                        )
-                    }
-                }
+                infeasibleSolverOutput(
+                    model = model,
+                    iisConfig = iisConfig,
+                    latestSolvingStatus = latestSolvingStatus,
+                    fallbackSolveTime = solveStartedAt.elapsedNow()
+                )
             } else {
                 Failed(result.error)
             }
@@ -218,6 +181,80 @@ suspend fun AbstractLinearSolver.solveWithOptionsAndIIS(
 
         is Fatal -> {
             Fatal(result.errors)
+        }
+    }
+}
+
+/**
+ * 对已确认不可行的线性结果执行 IIS 编排并组装不可行输出。 /
+ * Run IIS analysis for a confirmed infeasible linear result and assemble the infeasible output.
+ *
+ * @param model 线性三元模型视图 / Linear triad model view
+ * @param iisConfig IIS 配置 / IIS configuration
+ * @param latestSolvingStatus 最后一条求解状态 / Latest solving status
+ * @param fallbackSolveTime 求解耗时兜底值 / Fallback solve time
+ * @return 含 IIS 的不可行输出或错误 / Infeasible output with IIS or error
+ */
+private suspend fun AbstractLinearSolver.infeasibleSolverOutput(
+    model: LinearTriadModelView,
+    iisConfig: IISConfig,
+    latestSolvingStatus: SolvingStatus?,
+    fallbackSolveTime: Duration
+): Ret<SolverOutput> {
+    return when (val iisResult = computeIIS(model, this, iisConfig)) {
+        is Ok -> {
+            val unifiedFields = resolveInfeasibleUnifiedFields(
+                latestStatus = latestSolvingStatus,
+                fallbackSolveTime = fallbackSolveTime
+            )
+            Ok(
+                LinearInfeasibleSolverOutput(
+                    iis = iisResult.value,
+                    iterations = unifiedFields.iterations,
+                    nodeCount = unifiedFields.nodeCount,
+                    bestBound = unifiedFields.bestBound,
+                    mipGap = unifiedFields.mipGap,
+                    solveTime = unifiedFields.solveTime
+                )
+            )
+        }
+
+        is Failed -> {
+            val unifiedFields = resolveInfeasibleUnifiedFields(
+                latestStatus = latestSolvingStatus,
+                fallbackSolveTime = fallbackSolveTime
+            )
+            Ok(
+                LinearInfeasibleSolverOutput(
+                    iis = snapshotLinearIisModel(model),
+                    iisAvailable = false,
+                    iterations = unifiedFields.iterations,
+                    nodeCount = unifiedFields.nodeCount,
+                    bestBound = unifiedFields.bestBound,
+                    mipGap = unifiedFields.mipGap,
+                    solveTime = unifiedFields.solveTime,
+                    diagnostics = iisFailureDiagnostics(iisResult.error)
+                )
+            )
+        }
+
+        is Fatal -> {
+            val unifiedFields = resolveInfeasibleUnifiedFields(
+                latestStatus = latestSolvingStatus,
+                fallbackSolveTime = fallbackSolveTime
+            )
+            Ok(
+                LinearInfeasibleSolverOutput(
+                    iis = snapshotLinearIisModel(model),
+                    iisAvailable = false,
+                    iterations = unifiedFields.iterations,
+                    nodeCount = unifiedFields.nodeCount,
+                    bestBound = unifiedFields.bestBound,
+                    mipGap = unifiedFields.mipGap,
+                    solveTime = unifiedFields.solveTime,
+                    diagnostics = iisFailureDiagnostics(iisResult.errors)
+                )
+            )
         }
     }
 }

@@ -1443,6 +1443,16 @@ class ConstraintProgrammingToLinearModelLowerer(
             val ZERO: BigInteger = BigInteger.ZERO
             val ONE: BigInteger = BigInteger.ONE
             val MAX_EXACT_DOUBLE: BigInteger = BigInteger.valueOf(9_007_199_254_740_991L)
+            // 数值安全上限：即使 < 2^53 可精确表示，接近 2^53 的量级在 MIP 求解器按最大系数缩放行时
+            // 会把 1/A 的相对差异舍入掉（例如 9e15 下 A+1 缩放后与 A 不可分），导致 COPT/CPLEX 对
+            // 可行模型给出错误的 Infeasible/Verified。±1e12 使 1/A 相对差距保持约 4500 倍 double
+            // epsilon 的余量；更大输入返回结构化 Failed，而不是错误的 Verified 结论。 /
+            // Safe numerical limit: values below 2^53 are exactly representable, but near 2^53 MIP
+            // solver row scaling can round away a 1/A relative difference (e.g. at 9e15 the scaled
+            // A+1 is indistinguishable from A), making COPT/CPLEX report Infeasible/Verified for a
+            // feasible model. ±1e12 keeps a 1/A gap of about 4500 double epsilons; larger inputs
+            // return a structured Failed instead of an incorrect Verified conclusion.
+            val MAX_SAFE_NUMERICAL: BigInteger = BigInteger.valueOf(1_000_000_000_000L)
         }
 
         private fun safeFlt64(value: BigInteger, context: String): Ret<Flt64> {
@@ -1450,6 +1460,13 @@ class ConstraintProgrammingToLinearModelLowerer(
                 return Failed(
                     ErrorCode.Other,
                     "$context 超出 Flt64 精确整数范围 / $context exceeds the exact Flt64 integer range"
+                )
+            }
+            if (value.abs() > MAX_SAFE_NUMERICAL) {
+                return Failed(
+                    ErrorCode.Other,
+                    "$context 超出 Flt64 数值安全范围（±1e12；更大值在求解器缩放/容差下可能丢失 1 级差异并给出错误的 Verified 结论） / " +
+                        "$context exceeds the safe Flt64 numerical range (±1e12; larger values may lose unit differences under solver scaling/tolerance and yield an incorrect Verified conclusion)"
                 )
             }
             return ok(Flt64(java.lang.Double.valueOf(value.toString())))

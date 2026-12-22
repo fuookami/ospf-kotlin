@@ -15,6 +15,7 @@
     <artifactId>ospf-kotlin-core-plugin</artifactId>
     <packaging>pom</packaging>
     <modules>
+        <module>ospf-kotlin-core-plugin-test-support</module>
         <module>ospf-kotlin-core-plugin-copt</module>
         <module>ospf-kotlin-core-plugin-cplex</module>
         <module>ospf-kotlin-core-plugin-gurobi</module>

@@ -56,10 +56,30 @@ mvn -pl ospf-kotlin-benchmark -Pbench -DskipTests exec:java "-Dexec.args=.*Const
 
 The CP fixture intentionally uses the Fake solver for portable smoke runs and also exposes
 exact MIP lowering-build benchmarks for fixed, optional, and variable-duration intervals.
-Native SCIP solve timings, node counts, and peak memory remain a separate integration concern
-and must be recorded with the plugin integration suite. / CP 夹具的可移植 smoke 使用 Fake solver，
-并提供固定、可选和可变时长 interval 的 exact MIP 降阶构建基准；SCIP 原生求解耗时、节点数和峰值内存
-仍需由插件集成套件单独记录。
+SCIP solve-time and heap comparisons are provided by the MIP-backed benchmark below; node counts
+remain part of plugin integration evidence. / CP 夹具的可移植 smoke 使用 Fake solver，并提供固定、可选
+和可变时长 interval 的 exact MIP 降阶构建基准；SCIP 求解耗时与 heap 对比见下方 MIP-backed 基准，
+节点数仍由插件集成证据覆盖。
+
+Compare a prebuilt direct SCIP MIP with MIP-backed CP across direct, scheduling, optional-interval,
+and variable-duration fixtures:
+
+```powershell
+mvn -B -ntp -pl ospf-kotlin-benchmark -am -Pbench,bench-solvers -DskipTests compile
+$timing = Join-Path $env:TEMP "ospf-cp-mip-timing.json"
+mvn -pl ospf-kotlin-benchmark -Pbench,bench-solvers -DskipTests exec:java `
+  "-Dexec.args=.*MipBackedConstraintProgrammingBenchmark.* small,medium,large 1 5 30 json $timing - direct,scheduling,optional,variable"
+$heap = Join-Path $env:TEMP "ospf-cp-mip-heap.json"
+mvn -pl ospf-kotlin-benchmark -Pbench,bench-solvers -DskipTests exec:java `
+  "-Dexec.args=.*MipBackedConstraintProgrammingBenchmark.* small,medium,large 1 5 30 json $heap fuookami.ospf.kotlin.benchmark.constraintprogramming.SampledHeapProfiler direct,scheduling,optional,variable"
+```
+
+The benchmark fixes SCIP to one thread and seed 0, checks objective equality in `@Setup`, and
+uses five warmup and 30 measurement iterations. These commands run every dataset/fixture combination.
+The timing run supplies p50/p95; the separate sampled-heap run reports Java heap sampled every 0.1 ms,
+must not be used for latency comparisons, and excludes SCIP native/off-heap memory. / 此基准固定 SCIP
+单线程与种子 0，在 `@Setup` 校验目标一致，使用 5 次预热和 30 次测量；命令遍历全部 dataset/fixture 组合。
+计时轮提供 p50/p95；独立 heap 轮每 0.1 ms 采样 Java heap，不用于延迟比较，也不包含 SCIP native/off-heap 内存。
 
 Run the expression realization comparison (requires the `bench-solvers` profile and native solver libraries):
 

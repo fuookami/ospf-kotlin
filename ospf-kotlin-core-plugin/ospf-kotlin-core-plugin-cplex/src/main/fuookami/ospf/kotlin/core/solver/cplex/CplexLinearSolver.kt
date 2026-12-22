@@ -23,6 +23,8 @@ import fuookami.ospf.kotlin.core.solver.value.IntoValue
 import fuookami.ospf.kotlin.core.solver.value.toSolverDouble
 import fuookami.ospf.kotlin.core.solver.config.SolverConfig
 import fuookami.ospf.kotlin.core.solver.output.*
+import fuookami.ospf.kotlin.core.solver.progress.SolverProgressSnapshot
+import fuookami.ospf.kotlin.core.solver.progress.SolverStages
 import fuookami.ospf.kotlin.core.solver.report.*
 import fuookami.ospf.kotlin.core.variable.VariableItemKey
 
@@ -144,6 +146,148 @@ class CplexLinearSolver(
     }
 
     override val name = "cplex"
+    override val descriptor = SolverDescriptor(
+        solverId = "cplex-mip",
+        backendName = "CPLEX MIP",
+        capabilities = SolverCapabilities(
+            modelTypes = setOf(SolverModelType.LP, SolverModelType.MIP),
+            warmStart = true,
+            interrupt = true
+        )
+    )
+
+    override suspend fun solveReport(
+        model: LinearTriadModelView,
+        options: LinearSolverSolveOptions
+    ): Ret<SolveReport<Flt64>> {
+        val token = options.cancellationToken
+        if (token?.isCancellationRequested == true) {
+            return Ok(cancelledSolveReport(token.record?.reason))
+        }
+        val unsupportedOptions = options.unsupportedOptionNames(
+            descriptor.capabilities,
+            backendHandledOptions = setOf(
+                "timeLimit",
+                "threadCount",
+                "nodeLimit",
+                "solutionLimit",
+                "randomSeed",
+                "deterministic",
+                "logEnabled"
+            )
+        )
+        if (unsupportedOptions.isNotEmpty()) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "CPLEX 不支持单次调用选项：${unsupportedOptions.joinToString()} / " +
+                    "CPLEX does not support per-call options: ${unsupportedOptions.joinToString()}"
+            )
+        }
+        val threadCount = options.threadCount
+        if (threadCount != null && threadCount < 0) {
+            return Failed(ErrorCode.IllegalArgument, "CPLEX threadCount must be non-negative")
+        }
+        val nodeLimit = options.nodeLimit
+        if (nodeLimit != null && nodeLimit gr UInt64(Long.MAX_VALUE.toULong())) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "CPLEX nodeLimit 超出支持的 64 位范围 / CPLEX nodeLimit exceeds the supported 64-bit range"
+            )
+        }
+        val solutionLimit = options.solutionLimit
+        if (solutionLimit != null && solutionLimit gr UInt64(Long.MAX_VALUE.toULong())) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "CPLEX solutionLimit 超出支持的 64 位范围 / CPLEX solutionLimit exceeds the supported 64-bit range"
+            )
+        }
+        val randomSeed = options.randomSeed
+        if (randomSeed != null && randomSeed !in 0..Int.MAX_VALUE.toLong()) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "CPLEX randomSeed 超出支持的 32 位非负范围 / " +
+                "CPLEX randomSeed exceeds the supported non-negative 32-bit range"
+            )
+        }
+        val deterministic = options.deterministic?.takeIf { it }
+        val logEnabled = options.logEnabled
+        val timeLimit = options.timeLimit
+
+        when (val validation = model.identityValidation) {
+            is Ok -> {}
+            is Failed -> return Failed(validation.error)
+            is Fatal -> return Fatal(validation.errors)
+        }
+        when (val finite = model.toNormalizedMathematicalModel().validateFiniteValues()) {
+            is Ok -> {}
+            is Failed -> return Failed(finite.error)
+            is Fatal -> return Fatal(finite.errors)
+        }
+
+        val effectiveConfig = config.copy(
+            time = timeLimit ?: config.time,
+            threadNum = threadCount?.let(::UInt64) ?: config.threadNum
+        )
+        options.progressContext?.report(
+            SolverProgressSnapshot(
+                stage = SolverStages.MILP,
+                progressInStage = 0,
+                overallProgress = 0,
+                diagnostics = mapOf("solver" to name)
+            )
+        )
+        val solver = CplexLinearSolver(effectiveConfig, callBack)
+        return when (
+            val result = solver.solveTriadWithLimits(
+                model,
+                null,
+                nodeLimit,
+                solutionLimit,
+                randomSeed,
+                deterministic,
+                logEnabled,
+                token
+            )
+        ) {
+            is Ok -> {
+                options.progressContext?.report(
+                    SolverProgressSnapshot(
+                        stage = SolverStages.MILP,
+                        progressInStage = 100,
+                        overallProgress = 100,
+                        diagnostics = mapOf("solver" to name)
+                    )
+                )
+                val report = result.value.withLinearBackendMetadata(
+                    model = model,
+                    config = effectiveConfig,
+                    descriptor = descriptor,
+                    additionalEffectiveParameters = buildMap {
+                        timeLimit?.let { put("timeLimit", it.toString()) }
+                        threadCount?.let { put("threadCount", it.toString()) }
+                        nodeLimit?.let { put("nodeLimit", it.toString()) }
+                        solutionLimit?.let { put("solutionLimit", it.toString()) }
+                        randomSeed?.let { put("randomSeed", it.toString()) }
+                        deterministic?.let { put("deterministic", it.toString()) }
+                        logEnabled?.let { put("logEnabled", it.toString()) }
+                    },
+                    randomSeed = randomSeed,
+                    deterministic = deterministic
+                )
+                Ok(
+                    if (token?.isCancellationRequested == true &&
+                        report.terminationReason == TerminationReason.Interrupted
+                    ) {
+                        report.copy(terminationReason = TerminationReason.Cancelled)
+                    } else {
+                        report
+                    }
+                )
+            }
+            is Failed -> Failed(result.error)
+            is Fatal -> Fatal(result.errors)
+        }
+    }
 
     /**
      * 求解线性模型 / Solve linear model
@@ -156,6 +300,19 @@ class CplexLinearSolver(
         model: LinearTriadModelView,
         solvingStatusCallBack: SolvingStatusCallBack?
     ): Ret<SolveReport<Flt64>> {
+        return solveTriadWithLimits(model, solvingStatusCallBack, null, null)
+    }
+
+    private suspend fun solveTriadWithLimits(
+        model: LinearTriadModelView,
+        solvingStatusCallBack: SolvingStatusCallBack?,
+        nodeLimit: UInt64?,
+        solutionLimit: UInt64?,
+        randomSeed: Long? = null,
+        deterministic: Boolean? = null,
+        logEnabled: Boolean? = null,
+        cancellationToken: CancellationToken? = null
+    ): Ret<SolveReport<Flt64>> {
         when (val validation = model.identityValidation) {
             is Ok -> {}
             is Failed -> return Failed(validation.error)
@@ -164,7 +321,13 @@ class CplexLinearSolver(
         return CplexLinearSolverImpl(
             config = config,
             callBack = callBack,
-            statusCallBack = solvingStatusCallBack
+            statusCallBack = solvingStatusCallBack,
+            nodeLimit = nodeLimit,
+            solutionLimit = solutionLimit,
+            randomSeed = randomSeed,
+            deterministic = deterministic,
+            logEnabled = logEnabled,
+            cancellationToken = cancellationToken
         ).use { impl ->
             val result = impl(model)
             cleanupAfterSolverRun()
@@ -241,7 +404,13 @@ private class CplexLinearSolverImpl(
     private val statusCallBack: SolvingStatusCallBack?,
     private val nativePiecewiseData: List<NativePiecewiseData> = emptyList(),
     private val nativePiecewiseWriter: (IloCplex, Map<VariableItemKey, IloNumVar>, List<NativePiecewiseData>) -> Try =
-        ::addCplexNativePiecewise
+        ::addCplexNativePiecewise,
+    private val nodeLimit: UInt64? = null,
+    private val solutionLimit: UInt64? = null,
+    private val randomSeed: Long? = null,
+    private val deterministic: Boolean? = null,
+    private val logEnabled: Boolean? = null,
+    private val cancellationToken: CancellationToken? = null
 ) : CplexSolver() {
     var nativePiecewiseFailed: Boolean = false
         private set
@@ -249,6 +418,7 @@ private class CplexLinearSolverImpl(
     private lateinit var cplexVars: List<IloNumVar>
     private lateinit var cplexConstraints: List<IloRange>
     private lateinit var output: SolveReport<Flt64>
+    private var cancelledBeforeNativeSolve: Boolean = false
 
     private var initialBestObj: Flt64? = null
     private var bestObj: Flt64? = null
@@ -269,7 +439,7 @@ private class CplexLinearSolverImpl(
             { it.dump(model) },
             { it.configure(model) },
             CplexLinearSolverImpl::solve,
-            CplexLinearSolverImpl::analyzeStatus,
+            CplexLinearSolverImpl::analyzeStatusForSolve,
             { it.analyzeSolution(model) }
         )
         for (process in processes) {
@@ -509,11 +679,34 @@ private class CplexLinearSolverImpl(
         cplex.setParam(IloCplex.Param.TimeLimit, config.time.toDouble(DurationUnit.SECONDS))
         cplex.setParam(IloCplex.Param.MIP.Tolerances.MIPGap, config.gap.toSolverDouble("linear.config.gap"))
         cplex.setParam(IloCplex.Param.Threads, config.threadNum.toInt())
+        nodeLimit?.let { cplex.setParam(IloCplex.Param.MIP.Limits.Nodes, it.toLong()) }
+        solutionLimit?.let { cplex.setParam(IloCplex.Param.MIP.Limits.Solutions, it.toLong()) }
+        randomSeed?.let { cplex.setParam(IloCplex.Param.RandomSeed, it.toInt()) }
+        deterministic?.let {
+            cplex.setParam(IloCplex.Param.Parallel, IloCplex.ParallelMode.Deterministic)
+        }
+        logEnabled?.let { cplex.setParam(IloCplex.Param.MIP.Display, if (it) 1 else 0) }
 
-        if (config.notImprovementTime != null || callBack?.nativeCallback != null || statusCallBack != null) {
+        val needsNativeCallback = config.notImprovementTime != null ||
+            callBack?.nativeCallback != null ||
+            statusCallBack != null
+        if (needsNativeCallback || cancellationToken != null) {
             cplex.use(object : IloCplex.MIPInfoCallback() {
                 override fun main() {
+                    // 运行中取消：CPLEX 本地实例不支持异步 SolveHandle，使用信息回调的 abort 终止求解。/
+                    // Live cancellation: local CPLEX instances reject asynchronous SolveHandle, so abort from the info callback.
+                    if (cancellationToken?.isCancellationRequested == true) {
+                        abort()
+                        return
+                    }
                     callBack?.nativeCallback?.invoke(this)
+                    if (cancellationToken?.isCancellationRequested == true) {
+                        abort()
+                        return
+                    }
+                    if (!needsNativeCallback) {
+                        return
+                    }
 
                     val currentObj = Flt64(incumbentObjValue)
                     val currentBound = Flt64(bestObjValue)
@@ -626,6 +819,12 @@ private class CplexLinearSolverImpl(
             }
 
             null -> {
+                val token = cancellationToken
+                if (token?.isCancellationRequested == true) {
+                    cancelledBeforeNativeSolve = true
+                    output = cancelledSolveReport(token.record?.reason)
+                    return ok
+                }
                 try {
                     cplex.solve()
                 } catch (e: IloException) {
@@ -639,6 +838,15 @@ private class CplexLinearSolverImpl(
         return ok
     }
 
+    /** 只在原生求解已实际启动时分析状态 / Analyze status only when the native solve actually started */
+    private suspend fun analyzeStatusForSolve(): Try {
+        return if (cancelledBeforeNativeSolve) {
+            ok
+        } else {
+            analyzeStatus()
+        }
+    }
+
     /**
      * 分析求解结果 / Analyze solving result
      *
@@ -646,6 +854,9 @@ private class CplexLinearSolverImpl(
      * @return 操作结果 / operation result
      */
     private suspend fun analyzeSolution(model: LinearTriadModelView): Try {
+        if (cancelledBeforeNativeSolve) {
+            return ok
+        }
         return if (status.succeeded) {
             val obj = Flt64(cplex.objValue) + model.objective.constant
             val possibleBestObj = Flt64(cplex.bestObjValue) + model.objective.constant
@@ -658,7 +869,8 @@ private class CplexLinearSolverImpl(
                     gap(obj, possibleBestObj)
                 } else {
                     Flt64.zero
-                }
+                },
+                terminationReason = terminationReason
             )
 
             when (val result = callBack?.execIfContain(
@@ -697,7 +909,13 @@ private class CplexLinearSolverImpl(
 
                 else -> {}
             }
-            failByStatus(status)
+            // 后端已启动并给出不可行/无界或异常结论时返回统一报告而非仅仅错误码； /
+            // Return the unified report for infeasible/unbounded/exception conclusions instead of only an error code.
+            output = status.toSolveReport(
+                solveTime = cplex.cplexTime.seconds,
+                terminationReason = terminationReason
+            )
+            ok
         }
     }
 }

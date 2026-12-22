@@ -11,6 +11,7 @@ The `solver` package is the **solver abstraction layer** of the OSPF framework, 
 ```
 solver/
 ├── LinearSolver.kt               # Linear solver interface
+├── LinearSolverSolveOptions.kt   # Per-call linear solve controls
 ├── QuadraticSolver.kt            # Quadratic solver interface
 ├── CoreSolverAsync.kt            # Async solving scope
 ├── Gap.kt                        # Gap calculation
@@ -69,6 +70,8 @@ MetaModel<V> → dump → MechanismModel<Flt64> → dump → LinearTriadModel �
 ### Unified Solve Report (`SolverReportExt.kt`)
 
 Use `solveReport(...)` as the new report-first entry point. Linear and quadratic overloads cover single-solution solves, solution pools, `SolveOptions`, IIS orchestration, mechanism-model dumping, and generic numeric conversion, and return `Ret<SolveReport<V>>`. When a pool is requested, the primary solution remains in `solution.values` and all returned solutions are preserved in `solution.pool`.
+
+`LinearSolverSolveOptions` carries per-call limits and controls through the linear solver SPI. The default implementation rejects controls a backend has not implemented instead of silently ignoring them.
 
 `SolveReport<V>` is the primary result for all new and migrated integrations. It keeps non-feasible
 terminal states, incumbent solutions, structured diagnostics, provenance, and fingerprints in one

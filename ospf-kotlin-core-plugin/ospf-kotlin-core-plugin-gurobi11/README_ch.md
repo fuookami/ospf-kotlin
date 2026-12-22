@@ -74,3 +74,16 @@ implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plug
 |------|--------|------|
 | `ospf-kotlin-core` | compile | 求解器抽象接口 |
 | `com.gurobi:gurobi` | compile | Gurobi 11+ Java SDK |
+
+## 约束规划（MIP-backed）
+
+`Gurobi11LinearSolver` 已接入 `MipBackedConstraintProgrammingSolver`；contract IT
+（`Gurobi11ConstraintProgrammingContractIT`）与 capability test 会被构建发现，contract profile 已开启
+共享 feature fixtures。本机执行处于 **BlockedByLicense**：本机 `GUROBI_HOME` 指向 Gurobi 10.0.1，唯一
+`gurobi.lic` 为 `VERSION=10`，而 Gurobi 11 需要 v11 license；因此 contract IT 以
+`No Gurobi license found` 跳过，Gurobi 11 的 CP 不声明为已验证。
+
+验证前置条件：有效的 Gurobi 11 license、`PATH`（`GUROBI_HOME`）上的 Gurobi 11 native 库，以及
+`com.gurobi:gurobi:11.0.0`；具备后可重跑 `Gurobi11ConstraintProgrammingContractIT`。Gurobi 10 模块
+（`ospf-kotlin-core-plugin-gurobi`）仍是 MIP-backed CP 的已验证版本对照（旧 differential 1/1、共享
+differential 1/1、穷举 oracle IT 4/4）。

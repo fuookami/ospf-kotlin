@@ -158,6 +158,41 @@ interface AbstractLinearSolver {
     }
 
     /**
+     * 使用单次调用选项求解线性模型。未实现的选项由默认实现显式拒绝。 /
+     * Solve a linear model with per-call options. The default explicitly rejects options it cannot apply.
+     * 后端覆盖实现必须在报告 provenance/fingerprints 中记录实际生效的配置。 /
+     * Backend overrides must record the effective configuration in report provenance/fingerprints.
+     *
+     * @param model 线性三元模型视图 / Linear triad model view
+     * @param options 单次求解选项 / Per-call solve options
+     * @return 统一求解报告或结构化错误 / Unified solve report or structured error
+     */
+    suspend fun solveReport(
+        model: LinearTriadModelView,
+        options: LinearSolverSolveOptions
+    ): Ret<SolveReport<Flt64>> {
+        val token = options.cancellationToken
+        if (token?.isCancellationRequested == true) {
+            return Ok(cancelledSolveReport(token.record?.reason))
+        }
+
+        val unsupportedOptions = options.unsupportedOptionNames(descriptor.capabilities)
+        if (unsupportedOptions.isNotEmpty()) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "线性求解器不支持单次调用选项：${unsupportedOptions.joinToString()} / " +
+                    "Linear solver does not support per-call options: ${unsupportedOptions.joinToString()}"
+            )
+        }
+
+        return solveReport(
+            model = model,
+            progressContext = options.progressContext,
+            cancellationToken = token
+        )
+    }
+
+    /**
      * 求解线性模型（阻塞）。 / Solve linear model (blocking).
      *
      * @param model 线性三元模型视图 / Linear triad model view

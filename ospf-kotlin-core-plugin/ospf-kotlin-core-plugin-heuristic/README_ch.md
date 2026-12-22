@@ -317,3 +317,13 @@ class MyRunner(...) : AbstractRunner<MyState, ObjValue, V>(entropy, archive, sto
 | `ospf-kotlin-math` | compile | `generator`、`chaotic`、`fractal`、`distribution` |
 
 新增非平稳信用分配、异构状态桥接、免温度接受、局部精调与 ALNS 组件，详见[超启发式指南](src/main/fuookami/ospf/kotlin/core/solver/hyper_heuristic/README_ch.md#非平稳信用与正交组合)。
+
+## 约束规划
+
+本插件没有 CP snapshot adapter，也不声明 CP（`SolverModelType.CP`）；其算法作用于线性/二次
+`HeuristicSolver` 模型。CP 元启发式路线以 **RejectedByEvidence** 关闭：没有代表性 CP 模型证明其相对
+已集成的精确/原生 CP 求解器（SCIP native/MIP-backed、Gurobi 10、COPT/CPLEX MIP-backed）具有可复现
+价值。若未来出现代表性 CP 用例，必须先单独实现 `HeuristicConstraintProgrammingSolver` 并满足
+SCP-601–605：只承诺 incumbent（不承诺最优/不可行证明）、复用 CP snapshot evaluator、可插拔
+neighborhood/population SPI、对每个 incumbent 复验值域/interval/约束/目标，以及无解/超时/取消/失败
+统一返回 `Unknown`/`None` 且不产生 conflict、IIS 或 Exact Benders cut。

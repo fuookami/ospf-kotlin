@@ -21,6 +21,7 @@ import fuookami.ospf.kotlin.core.model.constraint_programming.ConstraintProgramm
 import fuookami.ospf.kotlin.core.model.constraint_programming.IntervalValue
 import fuookami.ospf.kotlin.core.model.intermediate.LinearTriadModel
 import fuookami.ospf.kotlin.core.solver.LinearSolver
+import fuookami.ospf.kotlin.core.solver.LinearSolverSolveOptions
 import fuookami.ospf.kotlin.core.solver.constraint_programming.lowering.ConstraintProgrammingLoweredLinearModel
 import fuookami.ospf.kotlin.core.solver.constraint_programming.lowering.ConstraintProgrammingToLinearModelLowerer
 import fuookami.ospf.kotlin.core.solver.output.ConstraintProgrammingFeasibleOutput
@@ -56,16 +57,20 @@ class MipBackedConstraintProgrammingSolver(
     private val linearSolver: LinearSolver,
     private val lowerer: ConstraintProgrammingToLinearModelLowerer = ConstraintProgrammingToLinearModelLowerer()
 ) : ConstraintProgrammingSolver {
+    private val backendSupportsMip = SolverModelType.MIP in linearSolver.descriptor.capabilities.modelTypes
+
     override val descriptor: SolverDescriptor = SolverDescriptor(
         solverId = "mip-backed-cp-${linearSolver.name}",
         backendName = "MIP-backed CP",
         backendVersion = linearSolver.descriptor.backendVersion,
         pluginVersion = linearSolver.descriptor.pluginVersion,
         capabilities = SolverCapabilities(
-            modelTypes = setOf(SolverModelType.CP),
-            warmStart = linearSolver.descriptor.capabilities.warmStart,
-            interrupt = linearSolver.descriptor.capabilities.interrupt,
-            constraintProgrammingFeatures = mapOf(
+            modelTypes = if (backendSupportsMip) setOf(SolverModelType.CP) else emptySet(),
+            warmStart = backendSupportsMip && linearSolver.descriptor.capabilities.warmStart,
+            interrupt = backendSupportsMip && linearSolver.descriptor.capabilities.interrupt,
+            constraintProgrammingFeatures = if (!backendSupportsMip) {
+                emptyMap()
+            } else mapOf(
                 ConstraintProgrammingFeature.BooleanLogic to ConstraintProgrammingSupportLevel.ExactLowering,
                 ConstraintProgrammingFeature.Reification to ConstraintProgrammingSupportLevel.ExactLowering,
                 ConstraintProgrammingFeature.SparseDomain to ConstraintProgrammingSupportLevel.ExactLowering,
@@ -114,6 +119,13 @@ class MipBackedConstraintProgrammingSolver(
     ): Ret<ConstraintProgrammingSession> {
         if (model.isClosed) {
             return Failed(ErrorCode.ApplicationStopped, "CP 模型已关闭 / CP model is closed")
+        }
+        if (!backendSupportsMip) {
+            return Failed(
+                ErrorCode.IllegalArgument,
+                "线性后端未声明 MIP 能力，不能创建 MIP-backed CP session / " +
+                    "Linear backend does not declare MIP capability and cannot create a MIP-backed CP session"
+            )
         }
         validateOptions(options)?.let { return Failed(ErrorCode.IllegalArgument, it) }
         return ok(Session(model, options))
@@ -164,20 +176,33 @@ class MipBackedConstraintProgrammingSolver(
                 try {
                     val triad = linearSolver.dump(mechanism)
                     try {
-                        val reportResult = linearSolver.solveReport(triad, options.progressContext)
-                        if (options.cancellationToken?.isCancellationRequested == true) {
-                            ok(ConstraintProgrammingUnknownOutput(TerminationReason.Cancelled))
-                        } else {
-                            when (reportResult) {
-                                is Ok -> mapReport(
-                                    report = reportResult.value,
-                                    triad = triad,
-                                    lowered = lowered,
-                                    snapshot = snapshotResult.value!!
-                                )
-                                is Failed -> mapLinearFailure(reportResult)
-                                is Fatal -> Fatal(reportResult.errors)
-                            }
+                        val reportResult = linearSolver.solveReport(
+                            model = triad,
+                            options = LinearSolverSolveOptions(
+                                timeLimit = options.timeLimit,
+                                nodeLimit = options.nodeLimit,
+                                solutionLimit = options.solutionLimit,
+                                threadCount = options.threadCount,
+                                randomSeed = options.randomSeed,
+                                relativeObjectiveGap = options.relativeObjectiveGap,
+                                absoluteObjectiveGap = options.absoluteObjectiveGap,
+                                deterministic = options.deterministic.takeIf { it },
+                                logEnabled = options.logEnabled,
+                                backendConfiguration = options.backendConfiguration,
+                                configurationFingerprint = options.configurationFingerprint,
+                                progressContext = options.progressContext,
+                                cancellationToken = options.cancellationToken
+                            )
+                        )
+                        when (reportResult) {
+                            is Ok -> mapReport(
+                                report = reportResult.value,
+                                triad = triad,
+                                lowered = lowered,
+                                snapshot = snapshotResult.value!!
+                            )
+                            is Failed -> mapLinearFailure(reportResult)
+                            is Fatal -> Fatal(reportResult.errors)
                         }
                     } finally {
                         triad.close()
@@ -185,6 +210,23 @@ class MipBackedConstraintProgrammingSolver(
                 } finally {
                     mechanism.close()
                 }
+            } catch (error: kotlin.coroutines.cancellation.CancellationException) {
+                // Preserve structured coroutine cancellation instead of converting it to a solve failure. /
+                // 保留结构化协程取消，不转换为求解失败。
+                throw error
+            } catch (error: Throwable) {
+                // A linear backend exception cannot produce a trustworthy solve report, so return a
+                // structured failure instead of leaking the exception to the caller. A backend report
+                // with Unknown/BackendFailure (or a Failed(ORModelInfeasibleOrUnbounded)) is mapped
+                // separately to ConstraintProgrammingUnknownOutput(BackendFailure). /
+                // 线性后端异常无法形成可信求解报告，因此返回结构化失败而非把异常抛给调用方；
+                // 后端以 Unknown/BackendFailure 报告或 Failed(ORModelInfeasibleOrUnbounded) 返回时
+                // 另行映射为 ConstraintProgrammingUnknownOutput(BackendFailure)。
+                Failed(
+                    ErrorCode.OREngineSolvingException,
+                    "MIP-backed CP 求解失败：${error.message ?: error::class.simpleName} / " +
+                        "MIP-backed CP solve failed: ${error.message ?: error::class.simpleName}"
+                )
             } finally {
                 lowered.close()
             }
@@ -331,7 +373,7 @@ class MipBackedConstraintProgrammingSolver(
         return when (result.error.code) {
             ErrorCode.ORModelInfeasible -> ok(
                 ConstraintProgrammingInfeasibleOutput(
-                    proofStatus = ProofStatus.Verified
+                    proofStatus = ProofStatus.Claimed
                 )
             )
 
@@ -365,6 +407,16 @@ class MipBackedConstraintProgrammingSolver(
                     return propagate(solution)
                 }
                 val cpSolution = solution.value!!
+                // Backend feasibility tolerances can accept an integer assignment that violates a
+                // CP constraint (for example near large coefficients). Revalidate the extracted
+                // integer solution against the original snapshot before publishing a feasible/
+                // optimal report so an incorrect backend claim never becomes Verified CP output. /
+                // 后端可行性容差可能接受违反 CP 约束的整数赋值（例如大系数附近）。在发布可行/最优
+                // 报告前，对提取出的整数解按原始 snapshot 复验，避免错误的后端结论变成 Verified CP 输出。
+                val revalidated = revalidateSolution(snapshot, cpSolution)
+                if (revalidated.failed) {
+                    return propagate(revalidated)
+                }
                 val exactObjective = snapshot.objectives.firstOrNull()?.let { objective ->
                     when (val evaluated = objective.expression.evaluate(cpSolution.values)) {
                         is Ok -> evaluated.value
@@ -421,17 +473,23 @@ class MipBackedConstraintProgrammingSolver(
                 return Failed(ErrorCode.ORSolutionInvalid, "线性解缺少 CP 变量值：$id / Linear solution misses CP variable value: $id")
             }
             val value = values[index]
-            if (value != value.round()) {
+            // MIP solvers return integer variables within their integrality tolerance (for example
+            // CPLEX can return 0.9999999999999574 for a binary variable). Accept the same 1e-6
+            // tolerance used by the SCIP native reference and round to the exact Int64. /
+            // MIP 求解器按整性容差返回整数变量（例如 CPLEX 对二元变量可返回 0.9999999999999574）。
+            // 采用与 SCIP native 参考一致的 1e-6 容差判定并四舍五入为精确 Int64。
+            val rounded = value.round()
+            if (!value.isFinite() || (value - rounded).abs() > INTEGRALITY_TOLERANCE) {
                 return Failed(ErrorCode.ORSolutionInvalid, "CP 变量解不是整数：$id=$value / CP variable solution is not integral: $id=$value")
             }
-            if (!value.isFinite() || value.abs() > MAX_EXACT_DOUBLE_INTEGER) {
+            if (value.abs() > MAX_EXACT_DOUBLE_INTEGER) {
                 return Failed(
                     ErrorCode.ORSolutionInvalid,
                     "MIP-backed CP 变量解超出 Int64 精确传输范围：$id=$value / " +
                         "MIP-backed CP variable exceeds the exact Int64 transport range: $id=$value"
                 )
             }
-            result[id] = value.toInt64()
+            result[id] = rounded.toInt64()
         }
         val intervals = LinkedHashMap<fuookami.ospf.kotlin.core.model.constraint_programming.IntervalId, IntervalValue>()
         for ((id, interval) in lowered.intervals) {
@@ -442,6 +500,13 @@ class MipBackedConstraintProgrammingSolver(
             intervals[id] = evaluated.value!!
         }
         return ok(ConstraintProgrammingSolution(values = result, intervals = intervals))
+    }
+
+    private fun revalidateSolution(
+        snapshot: ConstraintProgrammingModelSnapshot,
+        solution: ConstraintProgrammingSolution
+    ): Ret<Unit> {
+        return ConstraintProgrammingSolutionRevalidation.validate(snapshot, solution)
     }
 
     private fun SolveReport<Flt64>.toConstraintProgrammingReport(
@@ -488,11 +553,37 @@ class MipBackedConstraintProgrammingSolver(
         if (options.solutionLimit != null && options.solutionLimit == UInt64.zero) {
             return "CP solutionLimit 必须为正 / CP solutionLimit must be positive"
         }
+        if (options.threadCount != null && options.threadCount <= 0) {
+            return "CP threadCount 必须为正 / CP threadCount must be positive"
+        }
+        if (options.relativeObjectiveGap != null &&
+            (!options.relativeObjectiveGap.isFinite() || options.relativeObjectiveGap < Flt64.zero)
+        ) {
+            return "CP relativeObjectiveGap 必须是有限非负数 / CP relativeObjectiveGap must be finite and non-negative"
+        }
+        if (options.absoluteObjectiveGap != null &&
+            (!options.absoluteObjectiveGap.isFinite() || options.absoluteObjectiveGap < Flt64.zero)
+        ) {
+            return "CP absoluteObjectiveGap 必须是有限非负数 / CP absoluteObjectiveGap must be finite and non-negative"
+        }
+        if (options.cancellationToken != null &&
+            !options.cancellationToken.isCancellationRequested &&
+            !linearSolver.descriptor.capabilities.interrupt
+        ) {
+            return "线性后端未声明可中断求解，不能接受运行中的取消令牌 / " +
+                "Linear backend does not declare interrupt support and cannot accept a running cancellation token"
+        }
+        if (options.collectConflict || options.shrinkConflict ||
+            options.conflictShrinkLimit != null || options.conflictActivationIds != null
+        ) {
+            return "MIP-backed CP 当前不支持 conflict options / MIP-backed CP does not support conflict options"
+        }
         return null
     }
 }
 
 private val MAX_EXACT_DOUBLE_INTEGER = Flt64(9_007_199_254_740_991.0)
+private val INTEGRALITY_TOLERANCE = Flt64(1e-6)
 
 private fun <T> propagate(result: Ret<*>): Ret<T> {
     return when (result) {
