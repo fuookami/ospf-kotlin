@@ -62,7 +62,7 @@ SCIP (Solving Constraint Integer Programs) solver plugin for the OSPF Kotlin fra
 ### Dependency
 
 ```kotlin
-implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plugin-scip:1.1.2")
+implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plugin-scip:1.1.3")
 ```
 
 > **Note:** The SCIP Java binding (`scip:jscip:1.0.1`, `provided` scope) must be provided separately. The runtime binding (`jscip.dll` / `libjscip.so`) must match the JAR binding version, and `libscip` must match the SCIP version it was compiled against (SCIP 9.2.4 in this line). A JAR/native/SCIP mismatch fails fast with `IllegalStateException` from `new Scip()`; only SCIP 9.2.4 is supported/verified — 8.x/10.x are unverified and not claimed (the build does not reject them).

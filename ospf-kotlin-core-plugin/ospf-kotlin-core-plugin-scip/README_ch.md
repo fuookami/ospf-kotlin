@@ -62,7 +62,7 @@ OSPF Kotlin 框架的 SCIP（求解约束整数规划）求解器插件模块。
 ### 依赖
 
 ```kotlin
-implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plugin-scip:1.1.2")
+implementation("io.github.fuookami.ospf.kotlin.core.plugin:ospf-kotlin-core-plugin-scip:1.1.3")
 ```
 
 > **注意：** SCIP Java 绑定（`scip:jscip:1.0.1`，`provided` 作用域）需要单独提供。运行时 binding（`jscip.dll` / `libjscip.so`）必须与 JAR binding 版本一致，`libscip` 必须与其编译时的 SCIP 版本一致（本源码线为 SCIP 9.2.4）。JAR/native/SCIP 不匹配时 `new Scip()` 快速失败并抛 `IllegalStateException`；仅 SCIP 9.2.4 支持并验证，8.x/10.x 未验证且不作声明（构建不拒绝它们）。

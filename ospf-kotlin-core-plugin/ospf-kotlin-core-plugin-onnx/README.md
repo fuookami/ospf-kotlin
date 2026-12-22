@@ -19,7 +19,7 @@ The module is part of the `ospf-kotlin-core-plugin` aggregator:
 <dependency>
     <groupId>io.github.fuookami.ospf.kotlin.core.plugin</groupId>
     <artifactId>ospf-kotlin-core-plugin-onnx</artifactId>
-    <version>1.1.2</version>
+    <version>1.1.3</version>
 </dependency>
 ```
 
